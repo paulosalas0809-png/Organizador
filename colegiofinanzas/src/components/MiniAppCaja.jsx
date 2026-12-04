@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ArrowDownCircle, ArrowUpCircle, Check, Delete, GraduationCap, LogOut, ShieldAlert, UserRound } from "lucide-react";
 import { useFinance } from "../context/FinanceContext.jsx";
-import { CATEGORIAS, METODOS, SYNC, soles } from "../lib/format.js";
+import { MESES_PAGO, METODOS, SYNC, soles } from "../lib/format.js";
+import { api } from "../services/api.js";
 
 // Mini-App móvil para el personal autorizado: registra ingresos y gastos en tres toques.
 // Nunca muestra saldos ni totales del colegio: solo los últimos 5 registros propios del día.
@@ -72,7 +73,9 @@ function Ingreso() {
   );
 }
 
-const VACIO = { monto: "", categoria: "", metodoPago: "Efectivo", concepto: "", nOperacion: "" };
+const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const VACIO = { monto: "", metodoPago: "BCP", concepto: "", nOperacion: "", grado: "", alumno: "", meses: [] };
+const sinTildes = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 function Registro() {
   const { caja, registrar, salirCaja } = useFinance();
@@ -80,6 +83,9 @@ function Registro() {
   const tipos = u.permiso === "ingresos" ? ["ingreso"] : u.permiso === "gastos" ? ["gasto"] : ["ingreso", "gasto"];
   const [tipo, setTipo] = useState(tipos[0]);
   const [f, setF] = useState(VACIO);
+  const [fechaMov, setFechaMov] = useState(hoyISO);
+  const [grados, setGrados] = useState(null);
+  const [buscar, setBuscar] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [hecho, setHecho] = useState(false);
@@ -87,14 +93,37 @@ function Registro() {
   const pasaTope = u.tope > 0 && monto > u.tope;
   const esIngreso = tipo === "ingreso";
 
+  useEffect(() => { api("/caja/alumnos").then((r) => setGrados(r.grados || [])).catch(() => setGrados([])); }, []);
+  const grado = grados?.find((g) => g.hoja === f.grado);
+  const alumno = grado?.alumnos.find((a) => a.nombre === f.alumno);
+  const lista = grado ? grado.alumnos.filter((a) => sinTildes(a.nombre).includes(sinTildes(buscar.trim()))) : [];
+
+  // Monto sugerido: la pensión del alumno por cada mes elegido (la matrícula se escribe a mano)
+  const sugerido = alumno?.pension ? alumno.pension * f.meses.filter((m) => m !== "Matrícula").length : 0;
+  const alternarMes = (m) => {
+    const meses = f.meses.includes(m) ? f.meses.filter((x) => x !== m) : MESES_PAGO.filter((x) => x === m || f.meses.includes(x));
+    const nuevoSugerido = alumno?.pension ? alumno.pension * meses.filter((x) => x !== "Matrícula").length : 0;
+    const montoAuto = !f.monto || Number(f.monto) === sugerido;
+    setF({ ...f, meses, monto: montoAuto && nuevoSugerido ? String(nuevoSugerido) : f.monto });
+  };
+
   const enviar = async (e) => {
     e.preventDefault();
+    if (esIngreso && grados?.length) {
+      if (!f.grado) return setError("Elige el grado.");
+      if (!f.alumno) return setError("Elige al alumno.");
+      if (!f.meses.length) return setError("Elige el mes que pagó.");
+    }
+    if (!esIngreso && !f.concepto.trim()) return setError("Escribe en qué se gastó.");
     if (!(monto > 0)) return setError("Escribe el monto.");
-    if (!f.categoria) return setError("Elige una categoría.");
     setEnviando(true); setError("");
     try {
-      await registrar({ tipo, ...f, monto });
-      setF(VACIO); setHecho(true); setTimeout(() => setHecho(false), 2200);
+      const cuerpo = esIngreso
+        ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, grado: f.grado, alumno: f.alumno, meses: f.meses, concepto: f.concepto, fecha: fechaMov }
+        : { tipo, monto, metodoPago: "Efectivo", concepto: f.concepto, nOperacion: f.nOperacion, fecha: fechaMov };
+      await registrar(cuerpo);
+      setF({ ...VACIO, grado: f.grado, metodoPago: f.metodoPago }); setBuscar("");
+      setHecho(true); setTimeout(() => setHecho(false), 2200);
     } catch (err) { setError(err.message); }
     setEnviando(false);
   };
@@ -111,12 +140,11 @@ function Registro() {
       </div>
 
       <form onSubmit={enviar} className="card space-y-4 !p-4">
-        {/* Toque 1: ingreso o gasto (se oculta el que la persona no tiene permitido) */}
         <div className={`grid gap-2 ${tipos.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
           {tipos.map((t) => {
             const activo = tipo === t, ing = t === "ingreso";
             return (
-              <button type="button" key={t} onClick={() => { setTipo(t); setF({ ...f, categoria: "" }); }}
+              <button type="button" key={t} onClick={() => { setTipo(t); setError(""); }}
                 className={`flex items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold transition ${activo ? (ing ? "bg-emerald-600 text-white shadow-lg shadow-emerald-600/25" : "bg-coral-500 text-white shadow-lg shadow-coral-500/25") : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}>
                 {ing ? <ArrowDownCircle size={20} /> : <ArrowUpCircle size={20} />}{ing ? "+ INGRESO" : "− GASTO"}
               </button>
@@ -124,9 +152,57 @@ function Registro() {
           })}
         </div>
 
-        {/* Toque 2: monto */}
+        {esIngreso ? (
+          <>
+            {grados === null ? <p className="text-sm text-slate-500">Cargando grados y alumnos…</p> : grados.length === 0 ? (
+              <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Aún no se leyó la lista de alumnos del libro. Dirección debe pulsar «Actualizar ahora» en la conexión con la hoja.</p>
+            ) : (
+              <>
+                <label className="block"><span className="label">1. Grado</span>
+                  <select className="field" value={f.grado} onChange={(e) => { setF({ ...f, grado: e.target.value, alumno: "", meses: [], monto: "" }); setBuscar(""); }}>
+                    <option value="">Elige el grado…</option>
+                    {grados.map((g) => <option key={g.hoja} value={g.hoja}>{g.hoja.trim()} ({g.alumnos.length})</option>)}
+                  </select></label>
+                {grado && (
+                  <div>
+                    <span className="label">2. Alumno</span>
+                    {f.alumno ? (
+                      <button type="button" onClick={() => setF({ ...f, alumno: "", meses: [], monto: "" })} className="flex w-full items-center justify-between rounded-xl border border-emerald-600 bg-emerald-50 px-3 py-2.5 text-left text-sm font-semibold text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+                        <span>{f.alumno}{alumno?.pension ? <span className="ml-2 font-normal text-emerald-700 dark:text-emerald-300">pensión {soles(alumno.pension)}</span> : null}</span><span className="text-xs font-normal">Cambiar</span>
+                      </button>
+                    ) : (
+                      <>
+                        <input className="field" value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Escribe parte del nombre o apellido…" />
+                        <ul className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                          {lista.map((a) => (
+                            <li key={a.nombre}><button type="button" onClick={() => setF({ ...f, alumno: a.nombre, meses: [], monto: "" })} className="flex w-full justify-between px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                              <span>{a.nombre}</span>{a.pension ? <span className="text-xs text-slate-500">{soles(a.pension, 0)}</span> : null}</button></li>
+                          ))}
+                          {lista.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No hay alumnos con ese nombre en este grado.</li>}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
+                {f.alumno && (
+                  <div>
+                    <span className="label">3. Mes que paga (puedes elegir varios)</span>
+                    <div className="flex flex-wrap gap-2">
+                      {MESES_PAGO.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="emerald">{m}</Opcion>)}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <label className="block"><span className="label">En qué se gastó</span>
+            <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder="Ej.: almuerzo, pago Jaime, luz, gasolina…" />
+            <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola por tipo de gasto.</span></label>
+        )}
+
         <label className="block text-center">
-          <span className="label">Monto en Soles</span>
+          <span className="label">{esIngreso ? "4. Monto pagado en Soles" : "Monto en Soles"}</span>
           <div className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 ${pasaTope ? "border-coral-500" : esIngreso ? "border-emerald-500/40" : "border-coral-400/40"}`}>
             <span className="text-2xl font-bold text-slate-400">S/</span>
             <input inputMode="decimal" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="0.00"
@@ -135,23 +211,18 @@ function Registro() {
           {pasaTope && <span className="mt-1 block text-xs font-medium text-coral-600">Supera tu tope de {soles(u.tope)}. Pide a Dirección que lo registre.</span>}
         </label>
 
-        {/* Toque 3: categoría */}
-        <div>
-          <span className="label">Categoría</span>
-          <div className="flex flex-wrap gap-2">
-            {CATEGORIAS[tipo].map((c) => <Opcion key={c} activa={f.categoria === c} onClick={() => setF({ ...f, categoria: c })} color={esIngreso ? "emerald" : "coral"}>{c}</Opcion>)}
+        {esIngreso && (
+          <div>
+            <span className="label">Medio de pago</span>
+            <div className="grid grid-cols-3 gap-2">
+              {METODOS.slice(0, 3).map((m) => <Opcion key={m} activa={f.metodoPago === m} onClick={() => setF({ ...f, metodoPago: m })} color="indigo" bloque>{m}</Opcion>)}
+            </div>
           </div>
-        </div>
-        <div>
-          <span className="label">Método de pago</span>
-          <div className="grid grid-cols-2 gap-2">
-            {METODOS.map((m) => <Opcion key={m} activa={f.metodoPago === m} onClick={() => setF({ ...f, metodoPago: m })} color="indigo" bloque>{m}</Opcion>)}
-          </div>
-        </div>
-        <div className="grid grid-cols-5 gap-2">
-          <label className="col-span-3"><span className="label">Concepto</span>
-            <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder={esIngreso ? "Alumno y grado" : "Proveedor"} /></label>
-          <label className="col-span-2"><span className="label">N.° operación / boleta</span>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <label><span className="label">Fecha</span>
+            <input type="date" className="field" value={fechaMov} max={hoyISO()} onChange={(e) => setFechaMov(e.target.value || hoyISO())} /></label>
+          <label><span className="label">N.° operación</span>
             <input className="field" maxLength={40} value={f.nOperacion} onChange={(e) => setF({ ...f, nOperacion: e.target.value })} placeholder="Opcional" /></label>
         </div>
 
@@ -171,10 +242,10 @@ function Registro() {
                   {t.tipo === "ingreso" ? <ArrowDownCircle size={18} /> : <ArrowUpCircle size={18} />}</span>
                 <div className="min-w-0 flex-1 leading-tight">
                   <b className="block truncate text-sm">{t.concepto || t.categoria}</b>
-                  <span className="text-xs text-slate-500">{t.hora.slice(0, 5)} · {t.categoria} · {t.metodoPago}</span>
+                  <span className="text-xs text-slate-500">{t.fecha?.slice(8, 10)}/{t.fecha?.slice(5, 7)} · {t.categoria}{t.sync === "error" && t.syncMsg ? ` · ${t.syncMsg}` : ""}</span>
                 </div>
                 <div className="text-right leading-tight">
-                  <b className={`num block text-sm ${t.tipo === "ingreso" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{t.tipo === "ingreso" ? "+" : "−"}{soles(t.monto).replace("S/ ", "S/ ")}</b>
+                  <b className={`num block text-sm ${t.tipo === "ingreso" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{t.tipo === "ingreso" ? "+" : "−"}{soles(t.monto)}</b>
                   <span className={`mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${SYNC[t.sync]?.clase}`}>{SYNC[t.sync]?.texto}</span>
                 </div>
               </li>

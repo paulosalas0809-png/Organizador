@@ -3,34 +3,10 @@ import { CheckCircle2, Copy, FileSpreadsheet, Link2, PlugZap, RefreshCw, Unlink,
 import { useFinance } from "../context/FinanceContext.jsx";
 import { COLUMNAS, probarConexion } from "../services/excelSync.js";
 import { soles } from "../lib/format.js";
+import { APPS_SCRIPT } from "../lib/appsScript.js";
 
 // Vinculación con el archivo de Excel Online (Power Automate) o Google Sheets (Apps Script).
-const APPS_SCRIPT = `// ColegioFinanzas OS → Google Sheets
-// Extensiones → Apps Script → pega esto → Implementar → Nueva implementación → Aplicación web
-// Ejecutar como: Yo · Quién tiene acceso: Cualquier usuario. Copia la URL que termina en /exec.
-const COLUMNAS = ["id","fecha","hora","semana","mes","tipo","categoria","concepto","monto","metodoPago","registradoPor","nOperacion"];
 
-function doPost(e) {
-  const d = JSON.parse(e.postData.contents);
-  if (d.accion === "prueba") return responder({ ok: true, mensaje: "Conexión correcta" });
-
-  const libro = SpreadsheetApp.getActiveSpreadsheet();
-  const hoja = libro.getSheetByName("Movimientos") || libro.insertSheet("Movimientos");
-  if (hoja.getLastRow() === 0) hoja.appendRow(COLUMNAS);
-
-  const fila = COLUMNAS.map(function (c) { return d[c] === undefined ? "" : d[c]; });
-  const ids = hoja.getLastRow() > 1 ? hoja.getRange(2, 1, hoja.getLastRow() - 1, 1).getValues().map(String) : [];
-  const pos = ids.indexOf(String(d.id));           // evita duplicados si un envío se repite
-
-  if (d.accion === "eliminar") { if (pos >= 0) hoja.deleteRow(pos + 2); }
-  else if (pos >= 0) hoja.getRange(pos + 2, 1, 1, COLUMNAS.length).setValues([fila]);
-  else hoja.appendRow(fila);
-  return responder({ ok: true });
-}
-
-function responder(o) {
-  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
-}`;
 
 const ESQUEMA = JSON.stringify({
   type: "object",

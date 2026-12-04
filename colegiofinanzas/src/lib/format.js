@@ -8,10 +8,11 @@ export const CATEGORIAS = {
   ingreso: ["Pensiones", "Matrículas", "Venta de Uniformes/Libros", "Certificados/Trámites", "Eventos/Otros"],
   gasto: ["Planilla Docente/Administrativa", "Mantenimiento e Infraestructura", "Servicios Básicos (Luz/Agua/Internet)", "Materiales Educativos", "Caja Chica/Otros"],
 };
-export const METODOS = ["Efectivo", "Yape / Plin", "Transferencia Bancaria", "Tarjeta"];
+export const METODOS = ["BCP", "Efectivo", "Yape / Plin", "BBVA", "Transferencia Bancaria", "Tarjeta"];
+export const MESES_PAGO = ["Matrícula", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"];
 export const PERMISOS = { ambos: "Ambos", ingresos: "Solo Ingresos", gastos: "Solo Gastos" };
 export const SYNC = {
-  ok: { texto: "En Excel", clase: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
+  ok: { texto: "En la hoja", clase: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
   pendiente: { texto: "Enviando", clase: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },
   error: { texto: "Falló el envío", clase: "bg-coral-100 text-coral-700 dark:bg-coral-500/15 dark:text-coral-400" },
   sin_enlace: { texto: "Sin enlace", clase: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" },

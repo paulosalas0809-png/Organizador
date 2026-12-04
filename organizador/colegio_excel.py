@@ -30,6 +30,11 @@ REGLAS_GASTO = [
 ]
 
 
+NO_MOVIMIENTOS = ("dashboard", "balance", "calculo", "categoria", "revisar")
+# Hojas que no son listas de alumnos aunque tengan una columna «ALUMNO»
+NO_GRADOS = NO_MOVIMIENTOS + ("gasto", "ingreso", "deudor", "presupuesto", "hoja1")
+
+
 class ErrorExcel(Exception):
     """Problema que se le puede explicar a Dirección tal cual."""
 
@@ -201,6 +206,8 @@ def leer(contenido: bytes) -> tuple[list[dict], dict]:
 
     for n, hoja in enumerate(libro.worksheets):
         titulo = _plano(hoja.title)
+        if any(p in titulo for p in NO_MOVIMIENTOS):
+            continue                                       # tableros y hojas de cálculo, no datos
         tipo = "gasto" if "gasto" in titulo else "ingreso" if "ingreso" in titulo else None
         if tipo is None:
             continue
@@ -218,7 +225,7 @@ def leer(contenido: bytes) -> tuple[list[dict], dict]:
             i = cols.get(clave)
             return fila[i] if i is not None and i < len(fila) else None
 
-        usadas = set(cols.values())
+        usadas = set(cols.values()) | {i for i, t in enumerate(encabezados) if _plano(t) == "id app"}
         ultima: date | None = None
         cuenta = 0
         for numero, fila in enumerate(filas, start=2):
@@ -262,3 +269,36 @@ def leer(contenido: bytes) -> tuple[list[dict], dict]:
     info["totalIngresos"], info["totalGastos"] = round(info["totalIngresos"], 2), round(info["totalGastos"], 2)
     tx.sort(key=lambda t: (t["fecha"], t["tipo"], t["fila"]))
     return tx, info
+
+
+def leer_alumnos(contenido: bytes) -> list[dict]:
+    """Lista de grados con sus alumnos y pensión, leída de las hojas que tienen una columna «ALUMNO».
+
+    Devuelve [{"hoja": "INICIAL 3", "alumnos": [{"nombre": "...", "pension": 270.0}, ...]}, ...].
+    """
+    from openpyxl import load_workbook
+    libro = load_workbook(io.BytesIO(contenido), data_only=True, read_only=True)
+    grados = []
+    for hoja in libro.worksheets:
+        if any(p in _plano(hoja.title) for p in NO_GRADOS):
+            continue
+        filas = list(hoja.iter_rows(min_row=1, max_row=300, values_only=True))
+        cabecera = next((i for i, f in enumerate(filas[:6]) if any(_plano(v) == "alumno" for v in (f or ()))), None)
+        if cabecera is None:
+            continue
+        titulos = [_plano(v) for v in filas[cabecera]]
+        col_nombre = titulos.index("alumno")
+        col_pago = next((i for i, t in enumerate(titulos) if t.startswith("pago")), None)
+        alumnos, vistos = [], set()
+        for f in filas[cabecera + 1:]:
+            nombre = _texto(f[col_nombre]) if f and col_nombre < len(f) else ""
+            if not re.search(r"[a-zA-Z]{2,}", nombre) or len(nombre) < 4 or "total" in _plano(nombre):
+                continue
+            if _plano(nombre) in vistos:
+                continue
+            vistos.add(_plano(nombre))
+            pension = _monto(f[col_pago]) if col_pago is not None and col_pago < len(f) else None
+            alumnos.append({"nombre": nombre, "pension": pension or 0})
+        if alumnos:
+            grados.append({"hoja": hoja.title, "alumnos": sorted(alumnos, key=lambda a: _plano(a["nombre"]))})
+    return grados

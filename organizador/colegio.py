@@ -38,10 +38,13 @@ CATEGORIAS = {
     "gasto": ["Planilla Docente/Administrativa", "Mantenimiento e Infraestructura",
               "Servicios Básicos (Luz/Agua/Internet)", "Materiales Educativos", "Caja Chica/Otros"],
 }
-METODOS = ["Efectivo", "Yape / Plin", "Transferencia Bancaria", "Tarjeta"]
+METODOS = ["BCP", "Efectivo", "Yape / Plin", "BBVA", "Transferencia Bancaria", "Tarjeta"]
 PERMISOS = ["ambos", "ingresos", "gastos"]
-COLUMNAS = ["id", "fecha", "hora", "semana", "mes", "tipo", "categoria", "concepto", "monto", "metodoPago", "registradoPor"]
+COLUMNAS = ["id", "fecha", "hora", "semana", "mes", "tipo", "categoria", "concepto", "monto", "metodoPago", "registradoPor",
+            "alumno", "grado", "meses"]
 MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"]
+# Lo que se puede pagar de cada alumno: la matrícula y las pensiones de marzo a diciembre
+MESES_PAGO = ["Matrícula"] + MESES[2:]
 
 
 # ---------------------------------------------------------------- almacenamiento
@@ -81,7 +84,7 @@ def _ejemplo() -> dict:
                    "registradoPor": f"{u['cargo']} - {u['nombre']}", "userId": u["id"], "sync": "ejemplo", "demo": True})
 
     def metodo_ingreso():
-        return azar.choices(METODOS, weights=[30, 40, 22, 8])[0]
+        return azar.choices(METODOS, weights=[30, 25, 25, 5, 10, 5])[0]
 
     dia = date(hoy.year, 1, 5)
     while dia <= hoy:
@@ -199,7 +202,7 @@ def _url_segura(url: str) -> str | None:
 
 def _fila(tx: dict, accion: str) -> dict:
     fila = {c: tx.get(c, "") for c in COLUMNAS}
-    fila.update(accion=accion, nOperacion=tx.get("nOperacion", ""))
+    fila.update(accion=accion, nOperacion=tx.get("nOperacion", ""), meses=", ".join(tx.get("meses") or []))
     return fila
 
 
@@ -210,11 +213,18 @@ def _enviar(url: str, cuerpo: dict) -> tuple[bool, str]:
     pedido = urllib.request.Request(url, data=json.dumps(cuerpo, ensure_ascii=False).encode("utf-8"),
                                     headers={"Content-Type": "application/json", "User-Agent": "ColegioFinanzasOS/1.0"}, method="POST")
     try:
-        with urllib.request.urlopen(pedido, timeout=20) as r:
-            texto = r.read(2000).decode("utf-8", "replace")
+        with urllib.request.urlopen(pedido, timeout=30) as r:
+            texto = r.read(4000).decode("utf-8", "replace")
             if "<html" in texto.lower() and "accounts.google" in texto.lower():
                 return False, "Google pide iniciar sesión: publica el script con acceso «Cualquier usuario»."
-            return True, "Recibido por la hoja"
+            try:
+                respuesta = json.loads(texto)
+            except ValueError:
+                return True, "Recibido por la hoja"
+            if isinstance(respuesta, dict) and respuesta.get("ok") is False:
+                return False, str(respuesta.get("error") or "La hoja rechazó el registro.")[:300]
+            mensaje = respuesta.get("mensaje") if isinstance(respuesta, dict) else None
+            return True, str(mensaje or "Recibido por la hoja")[:300]
     except urllib.error.HTTPError as e:
         return False, f"La hoja respondió con error {e.code}"
     except Exception as e:  # red, tiempo de espera, certificado…
@@ -263,9 +273,15 @@ def _importar_excel(enlace: str | None = None) -> dict:
     with _leyendo:
         enlace = enlace if enlace is not None else _enlace_excel(_cargar())
         ahora = datetime.now(ZONA)
+        alumnos = None
         try:
-            filas, info = colegio_excel.leer(colegio_excel.descargar(enlace))
+            contenido = colegio_excel.descargar(enlace)
+            filas, info = colegio_excel.leer(contenido)
             info.update(ok=True, cuando=ahora.strftime("%Y-%m-%d %H:%M"))
+            try:
+                alumnos = colegio_excel.leer_alumnos(contenido)
+            except Exception:                         # la lista de alumnos es un extra: no tumba la lectura
+                alumnos = None
         except colegio_excel.ErrorExcel as e:
             filas, info = None, {"ok": False, "error": str(e), "cuando": ahora.strftime("%Y-%m-%d %H:%M")}
         with _candado:
@@ -275,6 +291,8 @@ def _importar_excel(enlace: str | None = None) -> dict:
                 datos["tx"] = [t for t in datos["tx"] if t.get("origen") != "excel" and not t.get("demo")] + filas
                 datos["config"]["excelLink"] = enlace
                 datos["config"]["excelInfo"] = info
+                if alumnos:
+                    datos["config"]["grados"] = alumnos
             else:
                 anterior = datos["config"].get("excelInfo") or {}
                 datos["config"]["excelInfo"] = {**anterior, "ok": False, "error": info["error"], "intento": info["cuando"]}
@@ -293,24 +311,62 @@ def _refrescar_si_toca(datos: dict) -> None:
 
 
 def _validar(d: dict, base: dict | None = None) -> tuple[dict | None, str | None]:
-    tipo = str(d.get("tipo", (base or {}).get("tipo", ""))).lower()
+    base = base or {}
+    valor = lambda k, defecto="": d.get(k, base.get(k, defecto))  # noqa: E731
+    tipo = str(valor("tipo")).lower()
     if tipo not in CATEGORIAS:
         return None, "Elige si es ingreso o gasto."
-    categoria = str(d.get("categoria", (base or {}).get("categoria", "")))
-    if categoria not in CATEGORIAS[tipo]:
-        return None, "Elige una categoría."
-    metodo = str(d.get("metodoPago", (base or {}).get("metodoPago", "")))
+    metodo = str(valor("metodoPago", "Efectivo") or "Efectivo")
     if metodo not in METODOS:
         return None, "Elige el método de pago."
     try:
-        monto = round(float(d.get("monto", (base or {}).get("monto", 0))), 2)
+        monto = round(float(valor("monto", 0)), 2)
     except (TypeError, ValueError):
         return None, "El monto no es válido."
     if not 0 < monto <= 1_000_000:
         return None, "Escribe un monto mayor que cero."
-    return {"tipo": tipo, "categoria": categoria, "metodoPago": metodo, "monto": monto,
-            "concepto": str(d.get("concepto", (base or {}).get("concepto", ""))).strip()[:120],
-            "nOperacion": str(d.get("nOperacion", (base or {}).get("nOperacion", ""))).strip()[:40]}, None
+    concepto = " ".join(str(valor("concepto")).split())[:120]
+    campos = {"tipo": tipo, "metodoPago": metodo, "monto": monto, "concepto": concepto,
+              "nOperacion": str(valor("nOperacion")).strip()[:40], "alumno": "", "grado": "", "meses": []}
+    if tipo == "ingreso":
+        alumno = " ".join(str(valor("alumno")).split())[:80]
+        grado = str(valor("grado"))[:40]
+        meses = [m for m in MESES_PAGO if m in (valor("meses", []) or [])]
+        if alumno or grado or meses:
+            if not grado:
+                return None, "Elige el grado."
+            if not alumno:
+                return None, "Elige al alumno."
+            if not meses:
+                return None, "Elige el mes (o la matrícula) que se pagó."
+        campos.update(alumno=alumno, grado=grado, meses=meses)
+        if not concepto and alumno:
+            campos["concepto"] = f"{alumno} · {grado.strip()} · {', '.join(meses)}"[:120]
+        categoria = str(valor("categoria"))
+        if categoria not in CATEGORIAS["ingreso"]:
+            categoria = "Matrículas" if meses == ["Matrícula"] else "Pensiones"
+    else:
+        if not concepto:
+            return None, "Escribe en qué se gastó (por ejemplo: almuerzo, pago Jaime, luz)."
+        categoria = str(valor("categoria"))
+        if not categoria or "categoria" not in d:
+            categoria = colegio_excel.categoria_gasto(concepto)
+    campos["categoria"] = categoria[:60]
+    return campos, None
+
+
+def _fecha_elegida(texto) -> datetime | None:
+    """Fecha que eligió la persona (hoy o hasta 60 días atrás), con la hora actual."""
+    ahora = datetime.now(ZONA)
+    if not texto:
+        return ahora
+    try:
+        dia = datetime.strptime(str(texto), "%Y-%m-%d").date()
+    except ValueError:
+        return None
+    if dia > ahora.date() or (ahora.date() - dia).days > 60:
+        return None
+    return ahora.replace(year=dia.year, month=dia.month, day=dia.day)
 
 
 # ================================================================ Mini-App (personal)
@@ -329,7 +385,16 @@ def ping():
 def caja_perfiles():
     datos = _cargar()
     return jsonify(perfiles=[{"id": u["id"], "nombre": u["nombre"], "cargo": u["cargo"]} for u in datos["usuarios"] if u.get("activo")],
-                   colegio=datos["config"].get("colegio", ""), categorias=CATEGORIAS, metodos=METODOS)
+                   colegio=datos["config"].get("colegio", ""), categorias=CATEGORIAS, metodos=METODOS, mesesPago=MESES_PAGO)
+
+
+@bp.get("/caja/alumnos")
+def caja_alumnos():
+    """Grados y alumnos leídos del libro, para elegir a quién corresponde un pago."""
+    datos = _cargar()
+    if _usuario_activo(datos) is None and not session.get("cf_admin"):
+        return jsonify(error="Ingresa tu PIN."), 401
+    return jsonify(grados=datos["config"].get("grados", []))
 
 
 @bp.post("/caja/entrar")
@@ -362,8 +427,8 @@ def caja_salir():
 def _mios(datos: dict, u: dict) -> list[dict]:
     """Solo los últimos 5 registros de hoy de ese usuario: nunca totales del colegio."""
     hoy = datetime.now(ZONA).strftime("%Y-%m-%d")
-    mios = [t for t in datos["tx"] if t.get("userId") == u["id"] and t["fecha"] == hoy]
-    campos = ("id", "hora", "tipo", "categoria", "concepto", "monto", "metodoPago", "sync")
+    mios = [t for t in datos["tx"] if t.get("userId") == u["id"] and t.get("registrado", t["fecha"]) == hoy]
+    campos = ("id", "fecha", "hora", "tipo", "categoria", "concepto", "monto", "metodoPago", "sync", "syncMsg")
     return [{k: t.get(k) for k in campos} for t in sorted(mios, key=lambda t: t["hora"], reverse=True)[:5]]
 
 
@@ -395,7 +460,11 @@ def caja_registrar():
             return jsonify(error="Tu acceso solo permite registrar gastos."), 403
         if u.get("tope") and campos["monto"] > float(u["tope"]):
             return jsonify(error=f"Tu tope por operación es S/ {float(u['tope']):,.2f}. Pide a Dirección que lo registre."), 403
-        tx = {"id": _id(), **_sello(datetime.now(ZONA)), **campos, "registradoPor": f"{u['cargo']} - {u['nombre']}",
+        momento = _fecha_elegida((request.json or {}).get("fecha"))
+        if momento is None:
+            return jsonify(error="La fecha debe ser de hoy o de los últimos 60 días."), 400
+        tx = {"id": _id(), **_sello(momento), **campos, "registradoPor": f"{u['cargo']} - {u['nombre']}",
+              "registrado": datetime.now(ZONA).strftime("%Y-%m-%d"),
               "userId": u["id"], "sync": "pendiente" if datos["config"].get("webhook") else "sin_enlace"}
         datos["tx"].append(tx)
         _guardar(datos)
@@ -624,7 +693,7 @@ def admin_probar():
     url = str((request.json or {}).get("webhook") or datos["config"].get("webhook", "")).strip()
     if not url:
         return jsonify(error="Pega primero el enlace de tu Excel o Google Sheets."), 400
-    prueba = {"id": "PRUEBA", **_sello(datetime.now(ZONA)), "tipo": "ingreso", "categoria": "Pensiones",
+    prueba = {"id": "PRUEBA", **_sello(datetime.now(ZONA)), "tipo": "ingreso", "categoria": "Pensiones", "meses": [],
               "concepto": "Prueba de conexión – ColegioFinanzas OS", "monto": 1, "metodoPago": "Efectivo", "registradoPor": "Dirección"}
     ok, mensaje = _enviar(url, _fila(prueba, "prueba"))
     return jsonify(ok=ok, mensaje=mensaje, enviado=_fila(prueba, "prueba")), (200 if ok else 502)
