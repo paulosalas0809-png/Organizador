@@ -1,6 +1,6 @@
-"""ColegioFinanzas OS — lectura del libro de Excel del colegio guardado en OneDrive.
+"""ColegioFinanzas OS — lectura del libro del colegio guardado en Google Sheets o en OneDrive.
 
-Descarga el archivo desde su enlace para compartir y convierte las hojas de gastos e ingresos
+Descarga el archivo (Google Sheets se exporta como .xlsx) desde su enlace para compartir y convierte las hojas de gastos e ingresos
 en movimientos. Si una fila no tiene fecha, toma la fecha inmediata anterior de esa hoja.
 """
 
@@ -11,7 +11,7 @@ import re
 import unicodedata
 import urllib.error
 import urllib.request
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from http.cookiejar import CookieJar
 from urllib.parse import urlparse
 
@@ -37,49 +37,75 @@ class ErrorExcel(Exception):
 # ---------------------------------------------------------------- descarga
 
 
-def _dominio_permitido(host: str) -> bool:
+_GOOGLE_ID = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]{20,})")
+
+
+def _dominio_onedrive(host: str) -> bool:
     host = (host or "").lower()
     return host in ("1drv.ms", "onedrive.live.com") or host.endswith(
         (".sharepoint.com", ".onedrive.com", ".1drv.com", ".live.com", ".microsoftpersonalcontent.com"))
+
+
+def _dominio_google(host: str) -> bool:
+    host = (host or "").lower()
+    return host == "docs.google.com" or host.endswith(".googleusercontent.com")
+
+
+def _dominio_permitido(host: str) -> bool:
+    return _dominio_onedrive(host) or _dominio_google(host)
+
+
+def es_google(enlace: str) -> bool:
+    p = urlparse(enlace or "")
+    return (p.hostname or "").lower() == "docs.google.com" and bool(_GOOGLE_ID.search(p.path))
 
 
 def revisar_enlace(enlace: str) -> str | None:
     p = urlparse(enlace)
     if p.scheme != "https" or not p.hostname:
         return "El enlace debe empezar con https://"
-    if not _dominio_permitido(p.hostname):
-        return "Pega el enlace de «Compartir» de tu Excel en OneDrive (empieza con https://1drv.ms/…)."
+    if (p.hostname or "").lower() == "docs.google.com":
+        return None if es_google(enlace) else "Pega el enlace de tu hoja de Google Sheets (https://docs.google.com/spreadsheets/d/…)."
+    if not _dominio_onedrive(p.hostname):
+        return "Pega el enlace de «Compartir» de tu Google Sheets o de tu Excel en OneDrive."
     return None
 
 
-class _SoloOneDrive(urllib.request.HTTPRedirectHandler):
+class _SoloPermitidos(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         p = urlparse(newurl)
         if p.scheme != "https" or not _dominio_permitido(p.hostname):
-            raise ErrorExcel("El enlace llevó a un sitio que no es OneDrive.")
+            raise ErrorExcel("El enlace llevó a un sitio que no es Google ni OneDrive.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def _url_descarga(enlace: str) -> str:
+    if es_google(enlace):
+        hoja = _GOOGLE_ID.search(urlparse(enlace).path).group(1)
+        return f"https://docs.google.com/spreadsheets/d/{hoja}/export?format=xlsx"
+    return enlace + ("&" if "?" in enlace else "?") + "download=1"
+
+
 def descargar(enlace: str) -> bytes:
-    """Baja el .xlsx de un enlace de OneDrive compartido como «cualquier persona con el vínculo»."""
+    """Baja el .xlsx de un Google Sheets o de un OneDrive compartido como «cualquier persona con el vínculo»."""
     problema = revisar_enlace(enlace)
     if problema:
         raise ErrorExcel(problema)
-    url = enlace + ("&" if "?" in enlace else "?") + "download=1"
-    abridor = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()), _SoloOneDrive())
+    origen = "Google Sheets" if es_google(enlace) else "OneDrive"
+    abridor = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()), _SoloPermitidos())
     try:
-        with abridor.open(urllib.request.Request(url, headers={"User-Agent": NAVEGADOR}), timeout=40) as r:
+        with abridor.open(urllib.request.Request(_url_descarga(enlace), headers={"User-Agent": NAVEGADOR}), timeout=60) as r:
             contenido = r.read(TAMANO_MAXIMO + 1)
     except ErrorExcel:
         raise
     except urllib.error.HTTPError as e:
-        raise ErrorExcel(f"OneDrive respondió con error {e.code}. Revisa que el enlace siga compartido.") from e
+        raise ErrorExcel(f"{origen} respondió con error {e.code}. Revisa que el archivo siga compartido con «cualquier persona con el enlace».") from e
     except Exception as e:
-        raise ErrorExcel(f"No se pudo conectar con OneDrive ({type(e).__name__}).") from e
+        raise ErrorExcel(f"No se pudo conectar con {origen} ({type(e).__name__}).") from e
     if len(contenido) > TAMANO_MAXIMO:
         raise ErrorExcel("El archivo pesa más de 15 MB.")
     if not contenido.startswith(b"PK"):
-        raise ErrorExcel("OneDrive no entregó el archivo. Compártelo como «Cualquier persona que tenga el vínculo puede ver».")
+        raise ErrorExcel(f"{origen} no entregó el archivo. Compártelo como «Cualquier persona que tenga el enlace» (Lector).")
     return contenido
 
 
@@ -111,6 +137,8 @@ def _fecha(v) -> date | None:
         return v.date()
     if isinstance(v, date):
         return v
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and 40000 <= v <= 60000:
+        return date(1899, 12, 30) + timedelta(days=int(v))    # número de serie de fecha sin formato
     if isinstance(v, str):
         m = re.match(r"\s*(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})\s*$", v)
         if m:

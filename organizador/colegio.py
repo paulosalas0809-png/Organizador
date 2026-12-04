@@ -247,7 +247,7 @@ def _en_segundo_plano(tx_id: str, accion: str) -> None:
     threading.Thread(target=_sincronizar, args=(tx_id, accion), daemon=True).start()
 
 
-# ---------------------------------------------------------------- lectura del Excel de OneDrive
+# ---------------------------------------------------------------- lectura del libro (Google Sheets u OneDrive)
 
 _leyendo = threading.Lock()
 REFRESCO = 15 * 60                       # segundos entre lecturas automáticas
@@ -450,11 +450,11 @@ def admin_datos():
 @bp.post("/admin/excel/leer")
 @admin
 def admin_excel_leer():
-    """Vincula (si llega un enlace nuevo) y lee ahora mismo el libro de OneDrive."""
+    """Vincula (si llega un enlace nuevo) y lee ahora mismo el libro de Google Sheets u OneDrive."""
     d = request.json or {}
     enlace = str(d["enlace"]).strip() if "enlace" in d else _enlace_excel(_cargar())
     if not enlace:
-        return jsonify(error="Pega primero el enlace de tu Excel de OneDrive."), 400
+        return jsonify(error="Pega primero el enlace de tu Google Sheets o de tu Excel en OneDrive."), 400
     problema = colegio_excel.revisar_enlace(enlace)
     if problema:
         return jsonify(error=problema), 400

@@ -43,9 +43,10 @@ registros lleguen al tablero y el bloqueo de un acceso sea inmediato, la informa
 
 Los datos se guardan en `CARPETA_DATOS/colegio.json` (en Railway, el volumen `/data`).
 
-## Lectura del libro de Excel en OneDrive
+## Lectura del libro (Google Sheets u OneDrive)
 
-`organizador/colegio_excel.py` descarga el libro desde su enlace de «Compartir» y carga en el tablero las
+`organizador/colegio_excel.py` descarga el libro desde su enlace de «Compartir» (un Google Sheets se exporta
+como .xlsx; debe estar compartido con «cualquier persona con el enlace») y carga en el tablero las
 hojas cuyo nombre contiene **GASTOS** o **INGRESOS** (columnas FECHA y MONTO/IMPORTE). Se vuelve a leer
 cada 15 minutos y con el botón «Actualizar ahora». El archivo nunca se modifica.
 

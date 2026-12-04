@@ -49,7 +49,7 @@ export default function ExcelConnector() {
   const vinculado = !!datos.config.excelLink;
   const leer = async () => { setOcupado("leer"); try { await leerExcel(libro.trim() === datos.config.excelLink ? undefined : libro.trim()); } catch (e) { /* aviso mostrado */ } setOcupado(""); };
   const desvincular = async () => {
-    if (!window.confirm("¿Desvincular el Excel? Sus movimientos saldrán del tablero (tu archivo no se toca).")) return;
+    if (!window.confirm("¿Desvincular el libro? Sus movimientos saldrán del tablero (tu archivo no se toca).")) return;
     setOcupado("desvincular"); try { await desvincularExcel(); setLibro(""); } catch (e) { /* aviso mostrado */ } setOcupado("");
   };
   const [url, setUrl] = useState(datos.config.webhook);
@@ -69,12 +69,12 @@ export default function ExcelConnector() {
         <p className="text-sm text-slate-500">Cada ingreso o gasto registrado se envía solo a tu archivo. El envío sale desde el servidor: el enlace nunca llega al celular del personal.</p></div>
 
       <section className="card space-y-3">
-        <h2 className="flex items-center gap-2 text-sm font-bold"><FileSpreadsheet size={16} />Tu libro de Excel en OneDrive (lectura automática)</h2>
+        <h2 className="flex items-center gap-2 text-sm font-bold"><FileSpreadsheet size={16} />Tu libro en Google Sheets u OneDrive (lectura automática)</h2>
         <p className="text-xs text-slate-500">El tablero lee las hojas de <b>GASTOS</b> e <b>INGRESOS</b> de tu archivo cada 15 minutos. Si una fila no tiene fecha, se usa la fecha inmediata anterior. Tu archivo no se modifica.</p>
         <label><span className="label">Enlace de «Compartir» del archivo (cualquier persona con el vínculo puede ver)</span>
-          <input className="field" type="url" value={libro} onChange={(e) => setLibro(e.target.value)} placeholder="https://1drv.ms/x/…" /></label>
+          <input className="field" type="url" value={libro} onChange={(e) => setLibro(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" /></label>
         <div className="flex flex-wrap gap-2">
-          <button onClick={leer} disabled={!libro.trim() || ocupado} className="btn"><RefreshCw size={16} className={ocupado === "leer" ? "animate-spin" : ""} />{ocupado === "leer" ? "Leyendo tu Excel…" : vinculado && libro.trim() === datos.config.excelLink ? "Actualizar ahora" : "Vincular y leer"}</button>
+          <button onClick={leer} disabled={!libro.trim() || ocupado} className="btn"><RefreshCw size={16} className={ocupado === "leer" ? "animate-spin" : ""} />{ocupado === "leer" ? "Leyendo tu libro…" : vinculado && libro.trim() === datos.config.excelLink ? "Actualizar ahora" : "Vincular y leer"}</button>
           {vinculado && <button onClick={desvincular} disabled={ocupado} className="btn-sec"><Unlink size={16} />Desvincular</button>}
         </div>
         {info && !info.ok && <p className="flex items-start gap-2 rounded-xl bg-coral-50 px-3 py-2.5 text-sm font-semibold text-coral-700 dark:bg-coral-500/10 dark:text-coral-400"><XCircle size={16} className="mt-0.5 flex-none" />La última lectura falló ({info.intento}): {info.error}{info.hojas ? " Se conservan los datos de la lectura anterior." : ""}</p>}
