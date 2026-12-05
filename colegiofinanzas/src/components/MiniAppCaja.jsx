@@ -220,9 +220,9 @@ function Registro() {
           </div>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <label><span className="label">Fecha</span>
-            <input type="date" className="field" value={fechaMov} max={hoyISO()} onChange={(e) => setFechaMov(e.target.value || hoyISO())} /></label>
-          <label><span className="label">N.° operación</span>
+          <label className="min-w-0"><span className="label">Fecha</span>
+            <input type="date" className="field block w-full min-w-0 max-w-full appearance-none" value={fechaMov} max={hoyISO()} onChange={(e) => setFechaMov(e.target.value || hoyISO())} /></label>
+          <label className="min-w-0"><span className="label">N.° operación</span>
             <input className="field" maxLength={40} value={f.nOperacion} onChange={(e) => setF({ ...f, nOperacion: e.target.value })} placeholder="Opcional" /></label>
         </div>
 
