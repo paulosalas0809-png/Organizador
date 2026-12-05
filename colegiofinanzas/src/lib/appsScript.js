@@ -1,5 +1,5 @@
 // Código de Google Apps Script que recibe cada registro de la Mini-App y lo escribe en el libro del colegio.
-export const APPS_SCRIPT = `// ColegioFinanzas OS → libro del colegio (Google Sheets)
+export const appsScript = (clave) => `// ColegioFinanzas OS → libro del colegio (Google Sheets)
 // Extensiones → Apps Script → borra todo, pega esto y guarda.
 // Implementar → Nueva implementación → Aplicación web · Ejecutar como: Yo · Acceso: Cualquier usuario.
 // Copia la URL que termina en /exec y pégala en el panel de ColegioFinanzas.
@@ -8,7 +8,12 @@ export const APPS_SCRIPT = `// ColegioFinanzas OS → libro del colegio (Google 
 // · Ingreso → fila nueva en INGRESOS 2026 REGULAR (fecha, alumno, medio, importe, grado, mes)
 //             y el monto se suma en la casilla del alumno y del mes en la hoja de su grado.
 // Cada fila guarda su código en la columna «ID APP» para poder corregirla o borrarla desde el panel.
+// Seguridad: solo acepta pedidos que traen la CLAVE de tu panel. Nadie más puede escribir ni leer.
+// (El libro puede quedar «Restringido»: el panel lo lee a través de este script.)
+// DriveApp.getFiles() ← esta línea pide el permiso para exportar el libro; no la borres.
 
+const CLAVE = "${clave}";
+const VERSION = 2;
 const HOJA_GASTOS = "GASTOS 2026";
 const HOJA_INGRESOS = "INGRESOS 2026 REGULAR";
 const COLUMNA_ID = "ID APP";
@@ -23,10 +28,13 @@ function doPost(e) {
   candado.waitLock(25000);
   try {
     const d = JSON.parse(e.postData.contents);
+    if (!CLAVE || d.clave !== CLAVE) return responder({ ok: false, error: "Clave incorrecta: copia otra vez el código del panel." });
     const libro = SpreadsheetApp.getActiveSpreadsheet();
+    if (d.accion === "leer") return responder({ ok: true, xlsx: exportar(libro) });
     const faltan = [HOJA_GASTOS, HOJA_INGRESOS].filter(function (n) { return !libro.getSheetByName(n); });
     if (faltan.length) return responder({ ok: false, error: "No encuentro la hoja: " + faltan.join(", ") });
-    if (d.accion === "prueba") return responder({ ok: true, mensaje: "Conexión correcta con «" + libro.getName() + "»" });
+    if (d.accion === "prueba") return responder({ ok: true, version: VERSION, mensaje: "Conexión correcta con «" + libro.getName() + "»" });
+    if (d.tipo !== "gasto" && d.tipo !== "ingreso") return responder({ ok: false, error: "Pedido no reconocido." });
 
     const hoja = libro.getSheetByName(d.tipo === "gasto" ? HOJA_GASTOS : HOJA_INGRESOS);
     const colId = columnaId(hoja);
@@ -114,6 +122,13 @@ function deshacerGrado(libro, nota) {
 }
 
 // ---------------------------------------------------------------- utilidades
+
+function exportar(libro) {
+  SpreadsheetApp.flush();
+  const url = "https://docs.google.com/spreadsheets/d/" + libro.getId() + "/export?format=xlsx";
+  const r = UrlFetchApp.fetch(url, { headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() } });
+  return Utilities.base64Encode(r.getBlob().getBytes());
+}
 
 function columnaId(hoja) {
   const ancho = Math.max(hoja.getLastColumn(), 1);

@@ -3,7 +3,7 @@ import { CheckCircle2, Copy, FileSpreadsheet, Link2, PlugZap, RefreshCw, Unlink,
 import { useFinance } from "../context/FinanceContext.jsx";
 import { COLUMNAS, probarConexion } from "../services/excelSync.js";
 import { soles } from "../lib/format.js";
-import { APPS_SCRIPT } from "../lib/appsScript.js";
+import { appsScript } from "../lib/appsScript.js";
 
 // Vinculación con el archivo de Excel Online (Power Automate) o Google Sheets (Apps Script).
 
@@ -88,6 +88,8 @@ export default function ExcelConnector() {
             </div>
           )}
           {!guardado && <p className="text-xs text-amber-700 dark:text-amber-300">Tienes cambios sin guardar en el enlace.</p>}
+          {datos.config.webhook && datos.config.scriptVersion < 2 && <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Actualiza el código del script con el de abajo (trae tu clave de seguridad) y pulsa «Probar conexión». Hasta entonces tu libro debe seguir compartido para que el panel pueda leerlo.</p>}
+          {datos.config.webhook && datos.config.scriptVersion >= 2 && <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 size={14} />Script seguro (con clave). Ya puedes poner tu libro como «Restringido» en Compartir.</p>}
         </section>
 
         <section className="card lg:col-span-2">
@@ -114,7 +116,8 @@ export default function ExcelConnector() {
               <li><b>Implementar → Nueva implementación → Aplicación web</b>. Ejecutar como <b>Yo</b>; acceso <b>Cualquier usuario</b>.</li>
               <li>Autoriza, copia la URL que termina en <b>/exec</b>, pégala arriba y prueba la conexión.</li>
             </ol>
-            <Bloque texto={APPS_SCRIPT} onCopiar={() => copiar(APPS_SCRIPT, "Código")} />
+            <p className="mb-3 rounded-xl bg-indigo-50 px-3 py-2 text-xs text-indigo-900 dark:bg-indigo-500/10 dark:text-indigo-200"><b>¿Ya tenías el script?</b> Para actualizarlo sin cambiar el enlace: pega el código nuevo, guarda y entra a <b>Implementar → Administrar implementaciones → ✏️ (editar) → Versión: Nueva versión → Implementar</b>. Autoriza si te lo pide y vuelve a probar la conexión.</p>
+            <Bloque texto={appsScript(datos.config.claveScript)} onCopiar={() => copiar(appsScript(datos.config.claveScript), "Código")} />
           </>
         ) : (
           <>

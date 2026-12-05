@@ -11,7 +11,9 @@ import hmac
 import ipaddress
 import json
 import os
+import base64
 import random
+import secrets
 import socket
 import threading
 import time
@@ -207,29 +209,63 @@ def _fila(tx: dict, accion: str) -> dict:
     return fila
 
 
-def _enviar(url: str, cuerpo: dict) -> tuple[bool, str]:
+def _clave_script() -> str:
+    """Clave secreta que el script de Google exige en cada pedido: sin ella, nadie más puede escribir."""
+    with _candado:
+        datos = _cargar()
+        if not datos["config"].get("claveScript"):
+            datos["config"]["claveScript"] = secrets.token_urlsafe(24)
+            _guardar(datos)
+        return datos["config"]["claveScript"]
+
+
+def _pedir(url: str, cuerpo: dict, limite: int = 4000, espera: int = 30) -> tuple[bool, dict | str]:
+    """POST con la clave del script. Devuelve (ok, respuesta JSON) o (False, mensaje de error)."""
     problema = _url_segura(url)
     if problema:
         return False, problema
+    cuerpo = {**cuerpo, "clave": _clave_script()}
     pedido = urllib.request.Request(url, data=json.dumps(cuerpo, ensure_ascii=False).encode("utf-8"),
                                     headers={"Content-Type": "application/json", "User-Agent": "ColegioFinanzasOS/1.0"}, method="POST")
     try:
-        with urllib.request.urlopen(pedido, timeout=30) as r:
-            texto = r.read(4000).decode("utf-8", "replace")
-            if "<html" in texto.lower() and "accounts.google" in texto.lower():
-                return False, "Google pide iniciar sesión: publica el script con acceso «Cualquier usuario»."
-            try:
-                respuesta = json.loads(texto)
-            except ValueError:
-                return True, "Recibido por la hoja"
-            if isinstance(respuesta, dict) and respuesta.get("ok") is False:
-                return False, str(respuesta.get("error") or "La hoja rechazó el registro.")[:300]
-            mensaje = respuesta.get("mensaje") if isinstance(respuesta, dict) else None
-            return True, str(mensaje or "Recibido por la hoja")[:300]
+        with urllib.request.urlopen(pedido, timeout=espera) as r:
+            texto = r.read(limite).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return False, f"La hoja respondió con error {e.code}"
     except Exception as e:  # red, tiempo de espera, certificado…
         return False, f"No se pudo conectar: {type(e).__name__}"
+    if "<html" in texto.lower() and "accounts.google" in texto.lower():
+        return False, "Google pide iniciar sesión: publica el script con acceso «Cualquier usuario»."
+    try:
+        respuesta = json.loads(texto)
+    except ValueError:
+        return True, {}
+    if not isinstance(respuesta, dict):
+        return True, {}
+    if respuesta.get("ok") is False:
+        return False, str(respuesta.get("error") or "La hoja rechazó el registro.")[:300]
+    return True, respuesta
+
+
+def _enviar(url: str, cuerpo: dict) -> tuple[bool, str]:
+    ok, r = _pedir(url, cuerpo)
+    if not ok:
+        return False, r
+    return True, str(r.get("mensaje") or "Recibido por la hoja")[:300]
+
+
+def _descargar_por_script(url: str) -> bytes:
+    """Baja el libro a través del script (sirve aunque el archivo no esté compartido con nadie)."""
+    ok, r = _pedir(url, {"accion": "leer"}, limite=40 * 1024 * 1024, espera=120)
+    if not ok:
+        raise colegio_excel.ErrorExcel(f"El script no entregó el libro: {r}")
+    try:
+        contenido = base64.b64decode(r.get("xlsx", ""))
+    except ValueError:
+        contenido = b""
+    if not contenido.startswith(b"PK"):
+        raise colegio_excel.ErrorExcel("El script no entregó el libro. Actualiza el código del script con el del panel.")
+    return contenido
 
 
 def _libro_id(datos: dict) -> str | None:
@@ -312,7 +348,9 @@ def _importar_excel(enlace: str | None = None) -> dict:
         ahora = datetime.now(ZONA)
         alumnos = None
         try:
-            contenido = colegio_excel.descargar(enlace)
+            datos_ahora = _cargar()
+            script = datos_ahora["config"].get("webhook", "") if datos_ahora["config"].get("scriptVersion", 0) >= 2 else ""
+            contenido = _descargar_por_script(script) if script else colegio_excel.descargar(enlace)
             filas, info = colegio_excel.leer(contenido)
             info.update(ok=True, cuando=ahora.strftime("%Y-%m-%d %H:%M"))
             try:
@@ -401,8 +439,9 @@ def _fecha_elegida(texto) -> datetime | None:
         dia = datetime.strptime(str(texto), "%Y-%m-%d").date()
     except ValueError:
         return None
-    if dia > ahora.date() or (ahora.date() - dia).days > 60:
+    if (dia - ahora.date()).days > 1 or (ahora.date() - dia).days > 60:
         return None
+    dia = min(dia, ahora.date())          # un celular con otra zona horaria puede ir un día adelantado
     return ahora.replace(year=dia.year, month=dia.month, day=dia.day)
 
 
@@ -497,6 +536,8 @@ def caja_registrar():
             return jsonify(error="Tu acceso solo permite registrar gastos."), 403
         if u.get("tope") and campos["monto"] > float(u["tope"]):
             return jsonify(error=f"Tu tope por operación es S/ {float(u['tope']):,.2f}. Pide a Dirección que lo registre."), 403
+        if u.get("demo") and _hay_destino(datos):
+            return jsonify(error="Este acceso es de ejemplo y no puede escribir en el libro real. Pide a Dirección tu acceso en «Accesos»."), 403
         momento = _fecha_elegida((request.json or {}).get("fecha"))
         if momento is None:
             return jsonify(error="La fecha debe ser de hoy o de los últimos 60 días."), 400
@@ -540,6 +581,7 @@ def _estado(datos: dict):
     demo_usuarios = any(u.get("demo") for u in datos["usuarios"])
     return jsonify(config={"webhook": c.get("webhook", ""), "metaMensual": c.get("metaMensual", 0), "colegio": c.get("colegio", ""),
                            "excelLink": _enlace_excel(datos), "excelInfo": c.get("excelInfo"),
+                           "claveScript": _clave_script(), "scriptVersion": c.get("scriptVersion", 0),
                            "google": {"conectado": TOKEN_SHEETS.exists(), "cuenta": c.get("googleCuenta", ""), "libro": c.get("googleLibro", "")}},
                    pinPorDefecto=c["adminPin"] == "0000", usuarios=datos["usuarios"], tx=datos["tx"],
                    demo=demo_tx or demo_usuarios, demoTx=demo_tx,
@@ -599,6 +641,8 @@ def admin_config():
             url = str(d["webhook"]).strip()
             if url and _url_segura(url):
                 return jsonify(error=_url_segura(url)), 400
+            if url != c.get("webhook"):
+                c["scriptVersion"] = 0             # hasta probar el nuevo enlace
             c["webhook"] = url
         if "metaMensual" in d:
             c["metaMensual"] = max(0, float(d["metaMensual"] or 0))
@@ -735,7 +779,15 @@ def admin_probar():
         return jsonify(error="Pega primero el enlace de tu Excel o Google Sheets."), 400
     prueba = {"id": "PRUEBA", **_sello(datetime.now(ZONA)), "tipo": "ingreso", "categoria": "Pensiones", "meses": [],
               "concepto": "Prueba de conexión – ColegioFinanzas OS", "monto": 1, "metodoPago": "Efectivo", "registradoPor": "Dirección"}
-    ok, mensaje = _enviar(url, _fila(prueba, "prueba"))
+    ok, r = _pedir(url, _fila(prueba, "prueba"))
+    mensaje = r if not ok else str(r.get("mensaje") or "Recibido por la hoja")
+    if ok:
+        with _candado:
+            datos = _cargar()
+            datos["config"]["scriptVersion"] = int(r.get("version") or 1) if url == datos["config"].get("webhook") else datos["config"].get("scriptVersion", 0)
+            _guardar(datos)
+        if r.get("version", 1) < 2:
+            mensaje += " · Tu script es de una versión anterior: copia el código nuevo del panel (trae la clave de seguridad)."
     return jsonify(ok=ok, mensaje=mensaje, enviado=_fila(prueba, "prueba")), (200 if ok else 502)
 
 

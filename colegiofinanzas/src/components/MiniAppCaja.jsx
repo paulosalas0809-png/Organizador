@@ -107,6 +107,10 @@ function Registro() {
     setF({ ...f, meses, monto: montoAuto && nuevoSugerido ? String(nuevoSugerido) : f.monto });
   };
 
+  const resumen = monto > 0 && (esIngreso
+    ? f.alumno && f.meses.length ? `${f.alumno} (${f.grado.trim()}) · ${f.meses.join(", ")} · ${soles(monto)} por ${f.metodoPago}` : ""
+    : f.concepto.trim() ? `${f.concepto.trim()} · ${soles(monto)}` : "");
+
   const enviar = async (e) => {
     e.preventDefault();
     if (esIngreso && grados?.length) {
@@ -123,21 +127,29 @@ function Registro() {
         : { tipo, monto, metodoPago: "Efectivo", concepto: f.concepto, nOperacion: f.nOperacion, fecha: fechaMov };
       await registrar(cuerpo);
       setF({ ...VACIO, grado: f.grado, metodoPago: f.metodoPago }); setBuscar("");
-      setHecho(true); setTimeout(() => setHecho(false), 2200);
+      setHecho(true); setTimeout(() => setHecho(false), 3500); window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) { setError(err.message); }
     setEnviando(false);
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <span className="grid h-10 w-10 place-items-center rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"><UserRound size={19} /></span>
+      <header className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-4 text-white shadow-lg shadow-indigo-600/20">
+        <span className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-white/15"><GraduationCap size={22} /></span>
         <div className="min-w-0 flex-1 leading-tight">
-          <b className="block truncate text-sm">{u.cargo ? `${u.cargo} - ${u.nombre}` : u.nombre}</b>
-          <span className="text-xs text-slate-500">{u.tope > 0 ? `Tope por operación ${soles(u.tope)}` : "Sin tope por operación"}</span>
+          <span className="text-xs text-indigo-100">{caja.colegio || "Caja del colegio"}</span>
+          <b className="block truncate text-base">Hola, {u.nombre}</b>
+          <span className="text-[11px] text-indigo-100">{u.permiso === "ambos" ? "Ingresos y gastos" : u.permiso === "ingresos" ? "Solo ingresos" : "Solo gastos"}{u.tope > 0 ? ` · tope ${soles(u.tope, 0)}` : ""}</span>
         </div>
-        <button onClick={salirCaja} className="btn-sec !px-3 !py-2" title="Salir"><LogOut size={16} /></button>
-      </div>
+        <button onClick={salirCaja} className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-white/15 transition hover:bg-white/25" title="Salir" aria-label="Salir"><LogOut size={17} /></button>
+      </header>
+
+      {hecho && (
+        <div role="status" className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+          <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-emerald-600 text-white"><Check size={18} /></span>
+          <div className="text-sm leading-tight"><b className="block">¡Registrado!</b><span className="text-xs">Se está anotando en tu hoja de Google Sheets.</span></div>
+        </div>
+      )}
 
       <form onSubmit={enviar} className="card space-y-4 !p-4">
         <div className={`grid gap-2 ${tipos.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
@@ -158,14 +170,14 @@ function Registro() {
               <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Aún no se leyó la lista de alumnos del libro. Dirección debe pulsar «Actualizar ahora» en la conexión con la hoja.</p>
             ) : (
               <>
-                <label className="block"><span className="label">1. Grado</span>
+                <label className="block"><Paso n="1">Grado</Paso>
                   <select className="field" value={f.grado} onChange={(e) => { setF({ ...f, grado: e.target.value, alumno: "", meses: [], monto: "" }); setBuscar(""); }}>
                     <option value="">Elige el grado…</option>
                     {grados.map((g) => <option key={g.hoja} value={g.hoja}>{g.hoja.trim()} ({g.alumnos.length})</option>)}
                   </select></label>
                 {grado && (
                   <div>
-                    <span className="label">2. Alumno</span>
+                    <Paso n="2">Alumno</Paso>
                     {f.alumno ? (
                       <button type="button" onClick={() => setF({ ...f, alumno: "", meses: [], monto: "" })} className="flex w-full items-center justify-between rounded-xl border border-emerald-600 bg-emerald-50 px-3 py-2.5 text-left text-sm font-semibold text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
                         <span>{f.alumno}{alumno?.pension ? <span className="ml-2 font-normal text-emerald-700 dark:text-emerald-300">pensión {soles(alumno.pension)}</span> : null}</span><span className="text-xs font-normal">Cambiar</span>
@@ -186,9 +198,9 @@ function Registro() {
                 )}
                 {f.alumno && (
                   <div>
-                    <span className="label">3. Mes que paga (puedes elegir varios)</span>
-                    <div className="flex flex-wrap gap-2">
-                      {MESES_PAGO.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="emerald">{m}</Opcion>)}
+                    <Paso n="3">Mes que paga <span className="font-normal text-slate-400">· puedes elegir varios</span></Paso>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {MESES_PAGO.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="emerald" bloque compacto>{m === "Matrícula" ? "Matríc." : m === "Setiembre" ? "Set." : m === "Noviembre" ? "Nov." : m === "Diciembre" ? "Dic." : m}</Opcion>)}
                     </div>
                   </div>
                 )}
@@ -196,13 +208,13 @@ function Registro() {
             )}
           </>
         ) : (
-          <label className="block"><span className="label">En qué se gastó</span>
+          <label className="block"><Paso n="1">En qué se gastó</Paso>
             <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder="Ej.: almuerzo, pago Jaime, luz, gasolina…" />
             <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola por tipo de gasto.</span></label>
         )}
 
         <label className="block text-center">
-          <span className="label">{esIngreso ? "4. Monto pagado en Soles" : "Monto en Soles"}</span>
+          <Paso n={esIngreso ? "4" : "2"} centro>{esIngreso ? "Monto pagado" : "Monto"}</Paso>
           <div className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 ${pasaTope ? "border-coral-500" : esIngreso ? "border-emerald-500/40" : "border-coral-400/40"}`}>
             <span className="text-2xl font-bold text-slate-400">S/</span>
             <input inputMode="decimal" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="0.00"
@@ -226,6 +238,11 @@ function Registro() {
             <input className="field" maxLength={40} value={f.nOperacion} onChange={(e) => setF({ ...f, nOperacion: e.target.value })} placeholder="Opcional" /></label>
         </div>
 
+        {resumen && (
+          <div className={`rounded-xl px-3 py-2.5 text-sm ${esIngreso ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200" : "bg-coral-50 text-coral-700 dark:bg-coral-500/10 dark:text-coral-400"}`}>
+            <span className="block text-[11px] font-semibold uppercase tracking-wider opacity-70">Vas a registrar</span>{resumen}
+          </div>
+        )}
         {error && <p className="rounded-xl bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400">{error}</p>}
         <button disabled={enviando || pasaTope} className={`flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold text-white transition disabled:opacity-50 ${hecho ? "bg-slate-900 dark:bg-slate-700" : esIngreso ? "bg-emerald-600 hover:bg-emerald-500" : "bg-coral-500 hover:bg-coral-600"}`}>
           {hecho ? <><Check size={20} />Registrado</> : enviando ? "Enviando…" : `Registrar ${esIngreso ? "ingreso" : "gasto"}${monto > 0 ? ` de ${soles(monto)}` : ""}`}
@@ -262,10 +279,18 @@ const COLOR = {
   coral: "border-coral-500 bg-coral-500 text-white",
   indigo: "border-indigo-600 bg-indigo-600 text-white",
 };
-function Opcion({ activa, onClick, children, color, bloque }) {
+function Paso({ n, children, centro }) {
+  return (
+    <span className={`mb-1.5 flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 ${centro ? "justify-center" : ""}`}>
+      <i className="grid h-5 w-5 place-items-center rounded-full bg-slate-900 text-[10px] font-bold not-italic text-white dark:bg-slate-100 dark:text-slate-900">{n}</i>{children}
+    </span>
+  );
+}
+
+function Opcion({ activa, onClick, children, color, bloque, compacto }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={activa}
-      className={`rounded-xl border px-3 py-2 text-sm font-medium transition ${bloque ? "w-full" : ""} ${activa ? COLOR[color] : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>
+      className={`rounded-xl border ${compacto ? "px-1 py-2.5 text-xs" : "px-3 py-2 text-sm"} font-medium transition active:scale-95 ${bloque ? "w-full" : ""} ${activa ? COLOR[color] : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>
       {children}
     </button>
   );
