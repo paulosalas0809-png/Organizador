@@ -61,6 +61,7 @@ export function FinanceProvider({ children }) {
     leerExcel: (enlace) => operar("/admin/excel/leer", "POST", enlace === undefined ? {} : { enlace }, "Excel leído: tablero actualizado"),
     desvincularExcel: () => operar("/admin/excel/desvincular", "POST", {}, "Excel desvinculado"),
     limpiarEjemplo: () => operar("/admin/limpiar-ejemplo", "POST", {}, "Datos de ejemplo eliminados"),
+    desconectarGoogle: () => operar("/admin/google/desconectar", "POST", {}, "Google desconectado"),
     sincronizar: async () => {
       const r = await operar("/admin/sync/pendientes", "POST", {});
       await cargarAdmin();

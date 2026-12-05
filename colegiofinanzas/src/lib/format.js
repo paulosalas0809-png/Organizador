@@ -10,7 +10,7 @@ export const CATEGORIAS = {
 };
 export const METODOS = ["BCP", "Efectivo", "Yape / Plin", "BBVA", "Transferencia Bancaria", "Tarjeta"];
 export const MESES_PAGO = ["Matrícula", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"];
-export const PERMISOS = { ambos: "Ambos", ingresos: "Solo Ingresos", gastos: "Solo Gastos" };
+export const PERMISOS = { ambos: "Ingresos y gastos", ingresos: "Solo ingresos", gastos: "Solo gastos" };
 export const SYNC = {
   ok: { texto: "En la hoja", clase: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
   pendiente: { texto: "Enviando", clase: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },

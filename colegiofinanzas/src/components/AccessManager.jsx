@@ -76,8 +76,20 @@ export default function AccessManager() {
               <label><span className="label">Cargo</span><input className="field" maxLength={40} value={form.cargo} onChange={(e) => setForm({ ...form, cargo: e.target.value })} placeholder="Secretaría" /></label>
               <label><span className="label">PIN de 4 dígitos</span><input className="field num tracking-widest" required inputMode="numeric" pattern="\d{4}" maxLength={4} value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "") })} placeholder="0000" /></label>
               <label><span className="label">Monto máximo por registro (S/)</span><input className="field num" type="number" min="0" step="1" value={form.tope} onChange={(e) => setForm({ ...form, tope: e.target.value })} /></label>
-              <label className="col-span-2"><span className="label">Permiso</span>
-                <select className="field" value={form.permiso} onChange={(e) => setForm({ ...form, permiso: e.target.value })}>{Object.entries(PERMISOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+              <fieldset className="col-span-2"><span className="label">Qué puede registrar</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {[["ingresos", "Ingresos"], ["gastos", "Gastos"]].map(([k, t]) => {
+                    const puede = form.permiso === "ambos" || form.permiso === k;
+                    const otro = k === "ingresos" ? "gastos" : "ingresos";
+                    const cambiar = () => setForm({ ...form, permiso: puede ? otro : (form.permiso === otro ? "ambos" : k) });
+                    return (
+                      <label key={k} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium ${puede ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-200" : "border-slate-200 dark:border-slate-700"}`}>
+                        <input type="checkbox" checked={puede} onChange={cambiar} disabled={puede && form.permiso !== "ambos"} className="h-4 w-4 accent-indigo-600" />{t}
+                      </label>
+                    );
+                  })}
+                </div>
+                <span className="mt-1 block text-xs text-slate-500">Marca las dos para que pueda registrar ingresos y gastos.</span></fieldset>
             </div>
             <p className="text-xs text-slate-500">Deja el monto máximo en 0 para no poner tope.</p>
             <div className="flex justify-end gap-2"><button type="button" onClick={() => setForm(null)} className="btn-sec">Cancelar</button><button className="btn">Guardar</button></div>

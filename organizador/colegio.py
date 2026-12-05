@@ -25,12 +25,13 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, jsonify, request, session
 
-from . import colegio_excel
+from . import colegio_excel, colegio_sheets
 from .config import cargar_config
 
 bp = Blueprint("colegio", __name__, url_prefix="/api/colegio")
 ZONA = ZoneInfo("America/Lima")
 ARCHIVO = cargar_config().carpeta_datos / "colegio.json"
+TOKEN_SHEETS = cargar_config().carpeta_datos / "colegio_google_token.json"
 _candado = threading.RLock()
 
 CATEGORIAS = {
@@ -231,15 +232,49 @@ def _enviar(url: str, cuerpo: dict) -> tuple[bool, str]:
         return False, f"No se pudo conectar: {type(e).__name__}"
 
 
+def _libro_id(datos: dict) -> str | None:
+    m = colegio_excel._GOOGLE_ID.search(_enlace_excel(datos) or "")
+    return m.group(1) if m else None
+
+
+def _hay_destino(datos: dict) -> bool:
+    """¿Hay a dónde enviar? Conexión directa con Google (preferida) o enlace de Apps Script / Power Automate."""
+    return bool((TOKEN_SHEETS.exists() and _libro_id(datos)) or datos["config"].get("webhook"))
+
+
+_escribiendo = threading.Lock()          # un registro a la vez: evita que dos caigan en la misma fila
+
+
+def _enviar_registro(datos: dict, tx: dict, accion: str) -> tuple[bool, str, list | None]:
+    """Escribe el registro en el libro. Devuelve (ok, mensaje, cambios en la hoja del grado o None)."""
+    libro = _libro_id(datos)
+    if TOKEN_SHEETS.exists() and libro:
+        creds = colegio_sheets.credenciales(TOKEN_SHEETS)
+        if creds is None:
+            return False, "La conexión con Google venció: vuelve a pulsar «Conectar con Google».", None
+        try:
+            with _escribiendo:
+                mensaje, cambios = colegio_sheets.escribir(creds, libro, tx, accion)
+            return True, mensaje, cambios
+        except colegio_sheets.ErrorHoja as e:
+            return False, str(e), None
+        except Exception as e:                   # red o error inesperado de Google: se reintenta
+            return False, f"No se pudo escribir en la hoja ({type(e).__name__}).", None
+    url = datos["config"].get("webhook", "")
+    if not url:
+        return False, "Sin conexión con la hoja.", None
+    ok, mensaje = _enviar(url, _fila(tx, accion))
+    return ok, mensaje, None
+
+
 def _sincronizar(tx_id: str, accion: str = "crear", intentos: int = 3) -> None:
     """Envía un movimiento con reintentos (0 s, 3 s, 9 s) y deja anotado el resultado."""
     for n in range(intentos):
         datos = _cargar()
-        url = datos["config"].get("webhook", "")
         tx = next((t for t in datos["tx"] if t["id"] == tx_id), None)
-        if not url or tx is None:
+        if not _hay_destino(datos) or tx is None:
             return
-        ok, mensaje = _enviar(url, _fila(tx, accion))
+        ok, mensaje, cambios = _enviar_registro(datos, tx, accion)
         with _candado:
             datos = _cargar()
             actual = next((t for t in datos["tx"] if t["id"] == tx_id), None)
@@ -247,6 +282,8 @@ def _sincronizar(tx_id: str, accion: str = "crear", intentos: int = 3) -> None:
                 return
             actual["sync"], actual["syncMsg"] = ("ok" if ok else "error"), mensaje
             actual["syncAccion"] = accion
+            if ok and cambios is not None:
+                actual["cambiosHoja"] = cambios
             _guardar(datos)
         if ok:
             return
@@ -465,10 +502,10 @@ def caja_registrar():
             return jsonify(error="La fecha debe ser de hoy o de los últimos 60 días."), 400
         tx = {"id": _id(), **_sello(momento), **campos, "registradoPor": f"{u['cargo']} - {u['nombre']}",
               "registrado": datetime.now(ZONA).strftime("%Y-%m-%d"),
-              "userId": u["id"], "sync": "pendiente" if datos["config"].get("webhook") else "sin_enlace"}
+              "userId": u["id"], "sync": "pendiente" if _hay_destino(datos) else "sin_enlace"}
         datos["tx"].append(tx)
         _guardar(datos)
-    if datos["config"].get("webhook"):
+    if _hay_destino(datos):
         _en_segundo_plano(tx["id"], "crear")
     return jsonify(ok=True, recientes=_mios(datos, u))
 
@@ -502,7 +539,8 @@ def _estado(datos: dict):
     demo_tx = any(t.get("demo") for t in datos["tx"])
     demo_usuarios = any(u.get("demo") for u in datos["usuarios"])
     return jsonify(config={"webhook": c.get("webhook", ""), "metaMensual": c.get("metaMensual", 0), "colegio": c.get("colegio", ""),
-                           "excelLink": _enlace_excel(datos), "excelInfo": c.get("excelInfo")},
+                           "excelLink": _enlace_excel(datos), "excelInfo": c.get("excelInfo"),
+                           "google": {"conectado": TOKEN_SHEETS.exists(), "cuenta": c.get("googleCuenta", ""), "libro": c.get("googleLibro", "")}},
                    pinPorDefecto=c["adminPin"] == "0000", usuarios=datos["usuarios"], tx=datos["tx"],
                    demo=demo_tx or demo_usuarios, demoTx=demo_tx,
                    categorias=CATEGORIAS, metodos=METODOS, hoy=datetime.now(ZONA).strftime("%Y-%m-%d"))
@@ -651,7 +689,7 @@ def admin_tx_editar(tid):
             except ValueError:
                 return jsonify(error="La fecha no es válida."), 400
         tx["editado"] = datetime.now(ZONA).strftime("%Y-%m-%d %H:%M")
-        enviar = bool(datos["config"].get("webhook")) and tx.get("sync") != "ejemplo"
+        enviar = _hay_destino(datos) and tx.get("sync") != "ejemplo"
         if enviar:
             tx["sync"] = "pendiente"
         _guardar(datos)
@@ -670,8 +708,8 @@ def admin_tx_borrar(tid):
             return jsonify(error="Este registro viene de tu Excel: bórralo allí y pulsa «Actualizar»."), 400
         datos["tx"] = [t for t in datos["tx"] if t["id"] != tid]
         _guardar(datos)
-    if tx and tx.get("sync") == "ok" and datos["config"].get("webhook"):
-        threading.Thread(target=_enviar, args=(datos["config"]["webhook"], _fila(tx, "eliminar")), daemon=True).start()
+    if tx and tx.get("sync") == "ok" and _hay_destino(datos):
+        threading.Thread(target=_enviar_registro, args=(datos, tx, "eliminar"), daemon=True).start()
     return _estado(datos)
 
 
@@ -690,6 +728,8 @@ def admin_limpiar():
 @admin
 def admin_probar():
     datos = _cargar()
+    if TOKEN_SHEETS.exists() and not (request.json or {}).get("webhook"):
+        return _probar_google(datos)
     url = str((request.json or {}).get("webhook") or datos["config"].get("webhook", "")).strip()
     if not url:
         return jsonify(error="Pega primero el enlace de tu Excel o Google Sheets."), 400
@@ -703,11 +743,53 @@ def admin_probar():
 @admin
 def admin_pendientes():
     datos = _cargar()
-    if not datos["config"].get("webhook"):
-        return jsonify(error="Pega primero el enlace de tu Excel o Google Sheets."), 400
+    if not _hay_destino(datos):
+        return jsonify(error="Conecta primero tu cuenta de Google (o pega el enlace de Apps Script)."), 400
     pendientes = [t["id"] for t in datos["tx"] if t.get("sync") in ("pendiente", "error", "sin_enlace")]
     for tid in pendientes[:300]:
         _sincronizar(tid, "crear", intentos=1)
     datos = _cargar()
     hechos = sum(1 for t in datos["tx"] if t["id"] in pendientes and t.get("sync") == "ok")
     return jsonify(enviados=hechos, fallidos=len(pendientes[:300]) - hechos, restantes=max(0, len(pendientes) - 300))
+
+
+# ================================================================ conexión directa con Google Sheets
+
+
+def _probar_google(datos: dict):
+    libro = _libro_id(datos)
+    if not libro:
+        return jsonify(ok=False, mensaje="Vincula primero el enlace de tu Google Sheets (arriba)."), 400
+    creds = colegio_sheets.credenciales(TOKEN_SHEETS)
+    if creds is None:
+        return jsonify(ok=False, mensaje="La conexión con Google venció: vuelve a pulsar «Conectar con Google»."), 502
+    try:
+        titulo = colegio_sheets.probar(creds, libro)
+    except colegio_sheets.ErrorHoja as e:
+        return jsonify(ok=False, mensaje=str(e)), 502
+    with _candado:
+        datos = _cargar()
+        datos["config"]["googleLibro"] = titulo
+        _guardar(datos)
+    return jsonify(ok=True, mensaje=f"Conexión correcta con «{titulo}»: los registros se escribirán ahí.")
+
+
+@bp.post("/admin/google/desconectar")
+@admin
+def admin_google_desconectar():
+    TOKEN_SHEETS.unlink(missing_ok=True)
+    with _candado:
+        datos = _cargar()
+        datos["config"].pop("googleCuenta", None)
+        _guardar(datos)
+    return _estado(datos)
+
+
+def guardar_conexion_google(creds_json: str, cuenta: str = "") -> None:
+    """La llama el regreso de Google (web.py) tras autorizar el acceso al libro."""
+    TOKEN_SHEETS.parent.mkdir(parents=True, exist_ok=True)
+    TOKEN_SHEETS.write_text(creds_json)
+    with _candado:
+        datos = _cargar()
+        datos["config"]["googleCuenta"] = cuenta
+        _guardar(datos)

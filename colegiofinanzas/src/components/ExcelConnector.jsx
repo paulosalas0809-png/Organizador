@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Copy, FileSpreadsheet, Link2, PlugZap, RefreshCw, Unlink, XCircle } from "lucide-react";
 import { useFinance } from "../context/FinanceContext.jsx";
 import { COLUMNAS, probarConexion } from "../services/excelSync.js";
@@ -66,11 +66,14 @@ export default function ExcelConnector() {
       </section>
 
       <div><h2 className="text-lg font-bold tracking-tight">Envío de los registros de la Mini-App</h2>
-        <p className="text-sm text-slate-500">Para que lo que registre el personal en la Mini-App se escriba solo en una hoja.</p></div>
+        <p className="text-sm text-slate-500">Para que lo que registre el personal se escriba solo en tu libro: los gastos en «GASTOS 2026», los ingresos en «INGRESOS 2026 REGULAR» y cada pago en la casilla del alumno y del mes.</p></div>
+
+      <ConexionGoogle vinculado={vinculado} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <section className="card space-y-3 lg:col-span-3">
-          <h2 className="flex items-center gap-2 text-sm font-bold"><Link2 size={16} />Enlace de tu Excel o Google Sheets</h2>
+          <h2 className="flex items-center gap-2 text-sm font-bold"><Link2 size={16} />Otra opción: enlace de Apps Script o Power Automate</h2>
+          {datos.config.google?.conectado && <p className="text-xs text-slate-500">Con Google conectado no hace falta este enlace: se usa la conexión directa.</p>}
           <label><span className="label">Link / Webhook (Power Automate «Cuando se recibe una solicitud HTTP», o URL /exec de Apps Script)</span>
             <input className="field" type="url" value={url} onChange={(e) => { setUrl(e.target.value); setPrueba(null); }} placeholder="https://script.google.com/macros/s/…/exec" /></label>
           <div className="flex flex-wrap gap-2">
@@ -137,5 +140,40 @@ function Bloque({ texto, onCopiar }) {
       <button onClick={onCopiar} className="btn-sec absolute right-2 top-2 !px-2.5 !py-1.5 text-xs"><Copy size={13} />Copiar</button>
       <pre className="max-h-80 overflow-auto rounded-xl bg-slate-950 p-4 pr-24 text-xs leading-relaxed text-slate-100">{texto}</pre>
     </div>
+  );
+}
+
+function ConexionGoogle({ vinculado }) {
+  const { datos, desconectarGoogle, avisar } = useFinance();
+  const g = datos.config.google || {};
+  const [prueba, setPrueba] = useState(null);
+  const [ocupado, setOcupado] = useState("");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("google");
+    if (!q) return;
+    avisar(q === "ok" ? "Google conectado: ahora prueba la conexión" : "No se pudo conectar Google. Inténtalo de nuevo.", q === "ok" ? "ok" : "error");
+    const url = new URL(window.location.href); url.searchParams.delete("google"); window.history.replaceState(null, "", url);
+  }, [avisar]);
+  const probar = async () => { setOcupado("probar"); setPrueba(await probarConexion("")); setOcupado(""); };
+  const desconectar = async () => {
+    if (!window.confirm("¿Desconectar Google? Los registros nuevos ya no se escribirán en tu libro.")) return;
+    setOcupado("desc"); try { await desconectarGoogle(); setPrueba(null); } catch (e) { /* aviso mostrado */ } setOcupado("");
+  };
+  return (
+    <section className={`card space-y-3 border-2 ${g.conectado ? "border-emerald-500/50" : "border-indigo-500/40"}`}>
+      <h2 className="flex items-center gap-2 text-sm font-bold"><PlugZap size={16} />Conexión permanente con tu Google Sheets (recomendada)</h2>
+      {g.conectado ? (
+        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><CheckCircle2 size={16} />Conectado{g.cuenta ? ` con ${g.cuenta}` : ""}{g.libro ? ` · libro «${g.libro}»` : ""}. Queda enlazado aunque cierres la app.</p>
+      ) : (
+        <p className="text-sm text-slate-600 dark:text-slate-300">Pulsa el botón, elige la cuenta de Google <b>dueña o editora</b> del libro y acepta. Se hace una sola vez.</p>
+      )}
+      {!vinculado && <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Primero vincula arriba el enlace de tu Google Sheets: es el libro donde se escribirá.</p>}
+      <div className="flex flex-wrap gap-2">
+        <a href="/colegio/google/conectar" className="btn">{g.conectado ? "Volver a conectar" : "Conectar con Google"}</a>
+        {g.conectado && <button onClick={probar} disabled={!!ocupado} className="btn-sec"><PlugZap size={16} />{ocupado === "probar" ? "Probando…" : "Probar conexión"}</button>}
+        {g.conectado && <button onClick={desconectar} disabled={!!ocupado} className="btn-sec"><Unlink size={16} />Desconectar</button>}
+      </div>
+      {prueba && <p className={`flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold ${prueba.ok ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" : "bg-coral-50 text-coral-700 dark:bg-coral-500/10 dark:text-coral-400"}`}>{prueba.ok ? <CheckCircle2 size={16} className="mt-0.5 flex-none" /> : <XCircle size={16} className="mt-0.5 flex-none" />}{prueba.mensaje}</p>}
+    </section>
   );
 }

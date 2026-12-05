@@ -213,14 +213,59 @@ def google_conectar():
         return "Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en la configuración.", 500
     flow = Flow.from_client_config(cliente, SCOPES, redirect_uri=url_for("google_callback", _external=True))
     url, estado = flow.authorization_url(access_type="offline", prompt="consent", include_granted_scopes="true")
+    session.pop("oauth_destino", None)
     session["oauth_estado"] = estado
     session["oauth_verificador"] = flow.code_verifier
     return redirect(url)
 
 
+COLEGIO_SCOPES = ["https://www.googleapis.com/auth/spreadsheets", "openid", "https://www.googleapis.com/auth/userinfo.email"]
+
+
+@app.route("/colegio/google/conectar")
+def colegio_google_conectar():
+    """ColegioFinanzas: Dirección autoriza una vez que el servidor escriba en el Google Sheets del colegio."""
+    if not session.get("cf_admin"):
+        return redirect("/colegio")
+    cliente = config_cliente_google()
+    if cliente is None:
+        return "Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en la configuración.", 500
+    flow = Flow.from_client_config(cliente, COLEGIO_SCOPES, redirect_uri=url_for("google_callback", _external=True))
+    url, estado = flow.authorization_url(access_type="offline", prompt="consent select_account")
+    session.update(oauth_estado=estado, oauth_verificador=flow.code_verifier, oauth_destino="colegio")
+    return redirect(url)
+
+
+def _colegio_callback():
+    cliente = config_cliente_google()
+    flow = Flow.from_client_config(cliente, COLEGIO_SCOPES, state=session.pop("oauth_estado", None),
+                                   redirect_uri=url_for("google_callback", _external=True),
+                                   code_verifier=session.pop("oauth_verificador", None), autogenerate_code_verifier=False)
+    try:
+        flow.fetch_token(authorization_response=request.url)
+    except Exception as e:
+        app.logger.warning("Error conectando Google (colegio): %s", e)
+        return redirect("/colegio?google=error")
+    cuenta = ""
+    try:
+        import base64
+        carga = flow.oauth2session.token.get("id_token", "").split(".")[1]
+        cuenta = json.loads(base64.urlsafe_b64decode(carga + "=" * (-len(carga) % 4))).get("email", "")
+    except Exception:
+        pass
+    colegio_guardar_conexion(flow.credentials.to_json(), cuenta)
+    return redirect("/colegio?google=ok")
+
+
 @app.route("/google/callback")
-@requiere_login
 def google_callback():
+    if session.get("oauth_destino") == "colegio":
+        session.pop("oauth_destino", None)
+        if not session.get("cf_admin"):
+            return redirect("/colegio")
+        return _colegio_callback()
+    if not session.get("ok"):
+        return redirect(url_for("login"))
     cliente = config_cliente_google()
     flow = Flow.from_client_config(
         cliente,
@@ -279,6 +324,7 @@ def finvital():
 
 
 from .colegio import bp as colegio_bp  # noqa: E402
+from .colegio import guardar_conexion_google as colegio_guardar_conexion  # noqa: E402
 
 app.register_blueprint(colegio_bp)
 
