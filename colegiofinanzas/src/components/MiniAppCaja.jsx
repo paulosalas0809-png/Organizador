@@ -16,7 +16,7 @@ export default function MiniAppCaja({ incrustada = false }) {
   }, [cargarCaja]);
 
   return (
-    <div className={incrustada ? "" : "mx-auto min-h-screen max-w-md px-3 pb-10 pt-4"}>
+    <div className={incrustada ? "" : "mx-auto min-h-screen max-w-md px-3 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"}>
       {!caja.listo ? <p className="p-16 text-center text-sm text-slate-500">Cargando…</p> : caja.usuario ? <Registro /> : <Ingreso />}
     </div>
   );

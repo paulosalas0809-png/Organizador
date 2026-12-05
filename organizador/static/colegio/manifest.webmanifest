@@ -1,0 +1,13 @@
+{
+  "name": "Caja del Colegio",
+  "short_name": "Caja Colegio",
+  "start_url": "/colegio?view=caja",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "/static/colegio/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/colegio/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
