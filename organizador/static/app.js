@@ -987,6 +987,8 @@ function duracion(min) {
   return h ? (m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`) : `${m} min`;
 }
 const minBloque = (b) => minutos(b.fin) - minutos(b.inicio);
+const esCurso = (m) => m && m.tipo === "curso";
+function pintarEstudios() { pintarEstudio(); pintarCursos(); }
 const fechaEst = (iso) => new Date(iso + "T12:00:00");
 
 async function cargarEstudio() {
@@ -994,14 +996,18 @@ async function cargarEstudio() {
     estudio = await api("/api/estudio");
     guardar("estudio", estudio);
   } catch (e) { if (!estudio) { $("#est-dias").innerHTML = `<p class="vacio">${esc(e.message)}</p>`; } return; }
-  pintarEstudio();
+  pintarEstudios();
 }
 
 function pintarEstudio() {
   if (!estudio) return;
   const hoy = estudio.hoy || new Date().toISOString().slice(0, 10);
   const materias = Object.fromEntries(estudio.materias.map((m) => [m.id, m]));
-  const deEstudio = estudio.bloques.filter((b) => b.tipo === "estudio");
+  // Los cursos (inglés, Excel, Python…) van en su propia pestaña «Estudio de cursos»
+  const cursoIds = new Set(estudio.materias.filter(esCurso).map((m) => m.id));
+  const matsEx = estudio.materias.filter((m) => !esCurso(m));
+  const bloquesEx = estudio.bloques.filter((b) => !cursoIds.has(b.materia_id));
+  const deEstudio = bloquesEx.filter((b) => b.tipo === "estudio");
   const pendientesHoy = deEstudio.filter((b) => b.fecha === hoy && !b.hecho).length;
   $("#nav-estudio").textContent = pendientesHoy || "";
 
@@ -1011,7 +1017,7 @@ function pintarEstudio() {
     const h = horas[b.materia_id] || (horas[b.materia_id] = { plan: 0, hecho: 0 });
     h.plan += minBloque(b); if (b.hecho) h.hecho += minBloque(b);
   }
-  const lista = estudio.materias.filter((m) => !estPrioridad || m.prioridad === estPrioridad)
+  const lista = matsEx.filter((m) => !estPrioridad || m.prioridad === estPrioridad)
     .sort((a, b) => PRIO_ORDEN[a.prioridad] - PRIO_ORDEN[b.prioridad] || (a.examen || "9").localeCompare(b.examen || "9"));
   $("#est-materias").innerHTML = lista.map((m) => {
     const h = horas[m.id] || { plan: 0, hecho: 0 };
@@ -1030,18 +1036,18 @@ function pintarEstudio() {
   }).join("");
 
   // Bloques del periodo y prioridad elegidos
-  const enPeriodo = estudio.bloques.filter((b) => (estPeriodo === "prox" ? b.fecha >= hoy : b.fecha < hoy));
+  const enPeriodo = bloquesEx.filter((b) => (estPeriodo === "prox" ? b.fecha >= hoy : b.fecha < hoy));
   const visibles = enPeriodo.filter((b) => !estPrioridad || b.tipo === "estudio" && b.prioridad === estPrioridad);
   const contables = visibles.filter((b) => b.tipo === "estudio");
   const hechos = contables.filter((b) => b.hecho).length;
   $("#est-prog-txt").innerHTML = `Progreso: <b>${hechos} de ${contables.length}</b> bloques · ${duracion(contables.reduce((a, b) => a + minBloque(b), 0))} de estudio`;
   $("#est-prog-barra").style.width = contables.length ? `${Math.round((hechos / contables.length) * 100)}%` : "0";
   const totalPlan = deEstudio.filter((b) => b.fecha >= hoy).reduce((a, b) => a + minBloque(b), 0);
-  $("#est-sub").textContent = estudio.materias.length
-    ? `${estudio.materias.length} materia${estudio.materias.length === 1 ? "" : "s"} · ${duracion(totalPlan)} por estudiar`
+  $("#est-sub").textContent = matsEx.length
+    ? `${matsEx.length} materia${matsEx.length === 1 ? "" : "s"} · ${duracion(totalPlan)} por estudiar`
     : "Tu plan, armado con Claude";
 
-  if (!estudio.materias.length && !estudio.bloques.length) {
+  if (!matsEx.length && !bloquesEx.length) {
     $("#est-dias").innerHTML = `<div class="est-vacio">${ico("libro")}<b>Todavía no tienes un plan de estudio</b>
       <span>Pídeselo a tu chat de Claude (con el conector Orga activo). Por ejemplo:</span>
       <ul><li>«Tengo final de Econometría el jueves, prioridad alta. Armé bloques de estudio desde mañana»</li>
@@ -1058,38 +1064,44 @@ function pintarEstudio() {
   const fechas = Object.keys(porDia).sort();
   if (estPeriodo === "ant") fechas.reverse();
   const manana = new Date(fechaEst(hoy).getTime() + 864e5).toISOString().slice(0, 10);
-  $("#est-dias").innerHTML = fechas.map((f) => {
+  $("#est-dias").innerHTML = diasHtml(fechas, porDia, materias, hoy, manana);
+}
+
+function filaBloque(b, materias) {
+  const m = materias[b.materia_id];
+  if (b.tipo === "descanso") {
+    return `<div class="bq descanso"><span class="sin-check"></span><span class="h">${b.inicio}–${b.fin}</span>
+      <div class="cuerpo"><span class="t">${esc(b.titulo)}</span></div></div>`;
+  }
+  return `<div class="bq ${b.hecho ? "hecho" : ""} ${m ? "mc" + (m.color % 8) : ""}" data-id="${esc(b.id)}">
+    <button class="check" title="${b.hecho ? "Marcar como pendiente" : "Marcar como hecho"}" aria-pressed="${b.hecho}">${ico("check")}</button>
+    <span class="h">${b.inicio}–${b.fin}</span>
+    <div class="cuerpo">${m ? `<span class="tag">${esc(m.corto)}</span>` : ""}<span class="t">${esc(b.titulo)}</span></div>
+    <div class="acc"><i class="pdot ${b.prioridad}" title="Prioridad ${b.prioridad}"></i>
+      ${b.evento_id ? `<span class="cal" title="También está en Google Calendar">${ico("calendario")}</span>` : ""}
+      <button class="icon-btn fantasma chico borrar-bq" title="Quitar bloque">${ico("x")}</button></div></div>`;
+}
+
+function diasHtml(fechas, porDia, materias, hoy, manana) {
+  return fechas.map((f) => {
     const d = fechaEst(f);
     const cuando = f === hoy ? '<span class="cuando">Hoy</span>' : f === manana ? '<span class="cuando">Mañana</span>' : "";
-    const filas = porDia[f].map((b) => {
-      const m = materias[b.materia_id];
-      if (b.tipo === "descanso") {
-        return `<div class="bq descanso"><span class="sin-check"></span><span class="h">${b.inicio}–${b.fin}</span>
-          <div class="cuerpo"><span class="t">${esc(b.titulo)}</span></div></div>`;
-      }
-      return `<div class="bq ${b.hecho ? "hecho" : ""} ${m ? "mc" + (m.color % 8) : ""}" data-id="${esc(b.id)}">
-        <button class="check" title="${b.hecho ? "Marcar como pendiente" : "Marcar como hecho"}" aria-pressed="${b.hecho}">${ico("check")}</button>
-        <span class="h">${b.inicio}–${b.fin}</span>
-        <div class="cuerpo">${m ? `<span class="tag">${esc(m.corto)}</span>` : ""}<span class="t">${esc(b.titulo)}</span></div>
-        <div class="acc"><i class="pdot ${b.prioridad}" title="Prioridad ${b.prioridad}"></i>
-          ${b.evento_id ? `<span class="cal" title="También está en Google Calendar">${ico("calendario")}</span>` : ""}
-          <button class="icon-btn fantasma chico borrar-bq" title="Quitar bloque">${ico("x")}</button></div></div>`;
-    }).join("");
+    const filas = porDia[f].map((b) => filaBloque(b, materias)).join("");
     return `<div class="est-dia"><div class="est-dia-head"><h2>${DIAS_LARGOS[d.getDay()]} ${d.getDate()}${cuando}</h2>
       <span>${esc(estudio.notas[f] || "")}</span></div>${filas}</div>`;
   }).join("");
 }
 
-$("#est-dias").addEventListener("click", async (e) => {
+async function clickBloque(e) {
   const fila = e.target.closest(".bq[data-id]");
   if (!fila) return;
   const id = fila.dataset.id, b = estudio.bloques.find((x) => x.id === id);
   if (!b) return;
   if (e.target.closest(".check")) {
-    b.hecho = !b.hecho; pintarEstudio();
+    b.hecho = !b.hecho; pintarEstudios();
     try { estudio = await api(`/api/estudio/bloques/${encodeURIComponent(id)}`, { hecho: b.hecho }); guardar("estudio", estudio); if (b.hecho) toast("¡Bloque completado! Sigue así"); }
     catch (err) { b.hecho = !b.hecho; toast(err.message); }
-    pintarEstudio();
+    pintarEstudios();
   } else if (e.target.closest(".borrar-bq")) {
     if (!confirm(`¿Quitar «${b.titulo}» (${b.inicio}–${b.fin}) del plan?${b.evento_id ? " También se quitará de Google Calendar." : ""}`)) return;
     try {
@@ -1097,9 +1109,11 @@ $("#est-dias").addEventListener("click", async (e) => {
       guardar("estudio", estudio);
       toast(estudio.aviso || "Bloque quitado");
     } catch (err) { toast(err.message); }
-    pintarEstudio();
+    pintarEstudios();
   }
-});
+}
+$("#est-dias").addEventListener("click", clickBloque);
+$("#cur-dias").addEventListener("click", clickBloque);
 $("#est-prioridad").addEventListener("click", (e) => {
   const c = e.target.closest("[data-p]"); if (!c) return;
   estPrioridad = c.dataset.p;
@@ -1113,6 +1127,116 @@ $("#est-periodo").addEventListener("click", (e) => {
   pintarEstudio();
 });
 
+// ---------------------------------------------------------------- estudio de cursos
+
+let curPeriodo = "prox";
+const DIAS_CORTOS = ["L", "M", "M", "J", "V", "S", "D"];
+const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const masDias = (iso, n) => isoDe(new Date(fechaEst(iso).getTime() + n * 864e5));
+
+function pintarCursos() {
+  if (!estudio) return;
+  const hoy = estudio.hoy || isoDe(new Date());
+  const cursos = estudio.materias.filter(esCurso)
+    .sort((a, b) => PRIO_ORDEN[a.prioridad] - PRIO_ORDEN[b.prioridad] || a.nombre.localeCompare(b.nombre));
+  const ids = new Set(cursos.map((m) => m.id));
+  const materias = Object.fromEntries(cursos.map((m) => [m.id, m]));
+  const bloques = estudio.bloques.filter((b) => b.tipo === "estudio" && ids.has(b.materia_id));
+  const lunes = masDias(hoy, -((fechaEst(hoy).getDay() + 6) % 7));
+  const semana = Array.from({ length: 7 }, (_, i) => masDias(lunes, i));
+  $("#nav-cursos").textContent = bloques.filter((b) => b.fecha === hoy && !b.hecho).length || "";
+
+  let totalSemana = 0, metaTotal = 0;
+  $("#cur-lista").innerHTML = cursos.map((m) => {
+    const propios = bloques.filter((b) => b.materia_id === m.id);
+    const hechos = propios.filter((b) => b.hecho);
+    const porDia = {};
+    for (const b of hechos) porDia[b.fecha] = (porDia[b.fecha] || 0) + minBloque(b);
+    const enSemana = semana.reduce((a, f) => a + (porDia[f] || 0), 0);
+    totalSemana += enSemana; metaTotal += (m.meta_semanal || 0) * 60;
+    const meta = (m.meta_semanal || 0) * 60;
+    const pct = meta ? Math.min(100, Math.round((enSemana / meta) * 100)) : 0;
+    // Racha: días seguidos con al menos una sesión hecha (si hoy aún no estudias, cuenta desde ayer)
+    let racha = 0, f = porDia[hoy] ? hoy : masDias(hoy, -1);
+    while (porDia[f]) { racha++; f = masDias(f, -1); }
+    const total = hechos.reduce((a, b) => a + minBloque(b), 0);
+    const prox = propios.filter((b) => !b.hecho && b.fecha >= hoy).sort((a, b) => (a.fecha + a.inicio).localeCompare(b.fecha + b.inicio))[0];
+    const proxTxt = prox ? `${prox.fecha === hoy ? "hoy" : prox.fecha === masDias(hoy, 1) ? "mañana" : DIAS_LARGOS[fechaEst(prox.fecha).getDay()].toLowerCase()} ${prox.inicio}` : "sin agendar";
+    const dias = semana.map((d, i) => {
+      const min = porDia[d] || 0;
+      return `<div class="${d === hoy ? "hoy" : ""}"><i class="${min ? "si" : ""}" title="${min ? duracion(min) : "Sin estudio"}">${min ? (min >= 60 ? Math.round(min / 6) / 10 + "h" : min + "'") : ""}</i>${DIAS_CORTOS[i]}</div>`;
+    }).join("");
+    return `<div class="card curso mc${m.color % 8}" data-id="${esc(m.id)}">
+      <div class="cur-top"><h2>${esc(m.nombre)}</h2>${m.nivel ? `<span class="nivel">${esc(m.nivel)}</span>` : ""}</div>
+      <div class="cur-horas"><b>${duracion(enSemana)}</b><span>${meta ? `de ${m.meta_semanal} h esta semana · ${pct}%` : "esta semana · sin meta semanal"}</span></div>
+      ${meta ? `<div class="mini"><i style="width:${pct}%"></i></div>` : ""}
+      <div class="cur-semana">${dias}</div>
+      <div class="cur-datos"><span>${ico("fuego")} Racha: <b>${racha} día${racha === 1 ? "" : "s"}</b></span>
+        <span>Total: <b>${duracion(total)}</b></span><span>Próxima: <b>${proxTxt}</b></span></div>
+      <div class="cur-registrar"><select aria-label="Minutos estudiados">
+        <option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option>
+        <option value="60">1 h</option><option value="90">1 h 30</option><option value="120">2 h</option></select>
+        <button class="btn sec chico cur-reg">${ico("check")}Registrar sesión de hoy</button></div></div>`;
+  }).join("");
+
+  $("#cur-sub").textContent = cursos.length
+    ? `${cursos.length} curso${cursos.length === 1 ? "" : "s"} · ${duracion(totalSemana)}${metaTotal ? ` de ${duracion(metaTotal)}` : ""} esta semana`
+    : "Dedicación constante: idiomas y programas";
+
+  if (!cursos.length) {
+    $("#cur-dias").innerHTML = `<div class="est-vacio">${ico("birrete")}<b>Todavía no tienes cursos</b>
+      <span>Crea uno con «Nuevo curso» o pídeselo a tu chat de Claude. Por ejemplo:</span>
+      <ul><li>«Agrega Inglés como curso, nivel Básico 1, meta de 4 horas por semana»</li>
+      <li>«Ponme sesiones de inglés de 45 minutos de lunes a viernes»</li></ul></div>`;
+    $("#cur-prog-txt").textContent = "Sesiones";
+    return;
+  }
+  const visibles = bloques.filter((b) => (curPeriodo === "prox" ? b.fecha >= hoy : b.fecha < hoy));
+  const hechosV = visibles.filter((b) => b.hecho).length;
+  $("#cur-prog-txt").innerHTML = `Sesiones ${curPeriodo === "prox" ? "próximas" : "anteriores"}: <b>${hechosV} de ${visibles.length}</b> hechas`;
+  if (!visibles.length) {
+    $("#cur-dias").innerHTML = `<p class="vacio" style="padding:18px 0 4px">${curPeriodo === "prox" ? "No hay sesiones agendadas. Pídele a Claude que te arme bloques, o registra lo que estudiaste con «Registrar sesión de hoy»." : "Todavía no hay sesiones anteriores."}</p>`;
+    return;
+  }
+  const porDia = {};
+  for (const b of visibles) (porDia[b.fecha] = porDia[b.fecha] || []).push(b);
+  const fechas = Object.keys(porDia).sort();
+  if (curPeriodo === "ant") fechas.reverse();
+  $("#cur-dias").innerHTML = diasHtml(fechas, porDia, materias, hoy, masDias(hoy, 1));
+}
+
+$("#cur-lista").addEventListener("click", async (e) => {
+  const btn = e.target.closest(".cur-reg"); if (!btn) return;
+  const card = btn.closest(".curso"), min = Number(card.querySelector("select").value);
+  btn.disabled = true;
+  try {
+    estudio = await api("/api/estudio/sesion", { materia: card.dataset.id, minutos: min });
+    guardar("estudio", estudio);
+    toast(`Registré ${duracion(min)}. ¡Bien ahí!`);
+  } catch (err) { toast(err.message); }
+  btn.disabled = false;
+  pintarEstudios();
+});
+$("#cur-periodo").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-r]"); if (!c) return;
+  curPeriodo = c.dataset.r;
+  $$("#cur-periodo .chip").forEach((x) => x.classList.toggle("on", x === c));
+  pintarCursos();
+});
+$("#cur-nuevo-btn").onclick = () => { $("#cur-form").hidden = !$("#cur-form").hidden; if (!$("#cur-form").hidden) $("#cur-nombre").focus(); };
+$("#cur-cancelar").onclick = () => { $("#cur-form").hidden = true; };
+$("#cur-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const nombre = $("#cur-nombre").value.trim(); if (!nombre) return;
+  try {
+    estudio = await api("/api/estudio/cursos", { nombre, nivel: $("#cur-nivel").value.trim(), meta_semanal: $("#cur-meta").value });
+    guardar("estudio", estudio);
+    $("#cur-form").reset(); $("#cur-form").hidden = true;
+    toast(`Curso «${nombre}» guardado`);
+  } catch (err) { toast(err.message); }
+  pintarEstudios();
+});
+
 // ---------------------------------------------------------------- pestañas (celular)
 
 function irA(vista) {
@@ -1120,14 +1244,14 @@ function irA(vista) {
   $$("#tabs button, #nav button").forEach((b) => b.classList.toggle("on", b.dataset.vista === vista));
   guardar("vista", vista);
   window.scrollTo({ top: 0 });
-  if (vista === "estudio") { pintarEstudio(); cargarEstudio(); }
+  if (vista === "estudio" || vista === "cursos") { pintarEstudios(); cargarEstudio(); }
 }
 ["#tabs", "#nav"].forEach((sel) => $(sel).addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (b) irA(b.dataset.vista);
 }));
 
-$$(".js-recargar").forEach((b) => b.onclick = () => { toast("Actualizando…"); cargar(true); if (leer("vista", "hoy") === "estudio") cargarEstudio(); });
+$$(".js-recargar").forEach((b) => b.onclick = () => { toast("Actualizando…"); cargar(true); if (["estudio", "cursos"].includes(leer("vista", "hoy"))) cargarEstudio(); });
 
 // ---------------------------------------------------------------- inicio
 
@@ -1136,5 +1260,5 @@ pintarVozSalida();
 botonPomo("empezar");
 pintarReloj();
 irA(leer("vista", "hoy"));
-if (leer("vista", "hoy") !== "estudio") cargarEstudio();
+if (!["estudio", "cursos"].includes(leer("vista", "hoy"))) cargarEstudio();
 cargar();

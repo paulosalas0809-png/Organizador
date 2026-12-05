@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=16">
 </head>
 <body>
 
@@ -51,6 +51,7 @@
   <symbol id="i-campana" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
   <symbol id="i-caja" viewBox="0 0 24 24"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></symbol>
   <symbol id="i-libro" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-birrete" viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5M22 10v6"/></symbol>
   <symbol id="i-candado" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
   <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
   <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#grad-marca)" stroke="none"/><path d="M9.5 16.5l4.2 4.2 8.8-9.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -70,6 +71,7 @@
       <button data-vista="metas"><svg class="ic"><use href="#i-meta"/></svg>Metas</button>
       <button data-vista="tareas"><svg class="ic"><use href="#i-tareas"/></svg>Tareas<i class="conteo" id="nav-tareas"></i></button>
       <button data-vista="estudio"><svg class="ic"><use href="#i-libro"/></svg>Estudio<i class="conteo" id="nav-estudio"></i></button>
+      <button data-vista="cursos"><svg class="ic"><use href="#i-birrete"/></svg>Estudio de cursos<i class="conteo" id="nav-cursos"></i></button>
       <div class="grupo">Concentración</div>
       <button data-vista="enfoque"><svg class="ic"><use href="#i-reloj"/></svg>Enfoque</button>
     </nav>
@@ -305,6 +307,34 @@
         </div>
       </section>
 
+      <!-- ============ ESTUDIO DE CURSOS ============ -->
+      <section class="vista estudio" data-vista="cursos">
+        <div class="page-head">
+          <div><p class="eyebrow" id="cur-sub">&nbsp;</p><h1>Estudio de cursos</h1></div>
+          <div class="head-acciones">
+            <button class="btn chico" id="cur-nuevo-btn"><svg class="ic"><use href="#i-mas"/></svg>Nuevo curso</button>
+          </div>
+        </div>
+        <form class="card cur-form" id="cur-form" hidden>
+          <label>Curso o programa<input type="text" id="cur-nombre" maxlength="80" placeholder="Excel, Python, Power BI…" required></label>
+          <label>Nivel o módulo<input type="text" id="cur-nivel" maxlength="60" placeholder="Básico 1"></label>
+          <label>Meta (horas por semana)<input type="number" id="cur-meta" min="0" max="60" step="0.5" inputmode="decimal" placeholder="4"></label>
+          <div class="fila-btn"><button class="btn chico" type="submit">Guardar curso</button>
+            <button class="btn sec chico" type="button" id="cur-cancelar">Cancelar</button></div>
+        </form>
+        <div class="cur-lista" id="cur-lista"></div>
+        <div class="card est-plan">
+          <div class="est-cabecera">
+            <div class="est-progreso"><span id="cur-prog-txt">Sesiones</span></div>
+            <div class="filtros" id="cur-periodo" role="group" aria-label="Periodo">
+              <button class="chip on" data-r="prox">Próximas</button>
+              <button class="chip" data-r="ant">Anteriores</button>
+            </div>
+          </div>
+          <div id="cur-dias"></div>
+        </div>
+      </section>
+
       <!-- ============ ENFOQUE ============ -->
       <section class="vista estrecha" data-vista="enfoque">
         <div class="page-head">
@@ -357,6 +387,7 @@
   <button data-vista="metas"><svg class="ic"><use href="#i-meta"/></svg>Metas</button>
   <button data-vista="tareas"><svg class="ic"><use href="#i-tareas"/></svg>Tareas</button>
   <button data-vista="estudio"><svg class="ic"><use href="#i-libro"/></svg>Estudio</button>
+  <button data-vista="cursos"><svg class="ic"><use href="#i-birrete"/></svg>Cursos</button>
   <button data-vista="enfoque"><svg class="ic"><use href="#i-reloj"/></svg>Enfoque</button>
 </nav>
 
@@ -378,6 +409,6 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
-<script src="{{ url_for('static', filename='app.js') }}?v=15"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=16"></script>
 </body>
 </html>

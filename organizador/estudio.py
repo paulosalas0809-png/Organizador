@@ -13,6 +13,7 @@ from pathlib import Path
 
 PRIORIDADES = ["alta", "media", "baja"]
 TIPOS = ["estudio", "descanso"]
+TIPOS_MATERIA = ["examen", "curso"]       # examen: sección «Estudio» · curso: sección «Estudio de cursos»
 COLORES = 8                                # índices de la paleta de la pantalla
 _candado = threading.RLock()
 
@@ -27,6 +28,15 @@ def _id() -> str:
 
 def _plano(t: str) -> str:
     return " ".join(str(t or "").lower().split())
+
+
+def es_curso(m: dict | None) -> bool:
+    """Las materias de tipo «curso» (inglés, Excel, Python…) van en la pestaña «Estudio de cursos»."""
+    return bool(m) and m.get("tipo") == "curso"
+
+
+def lunes_de(d: date) -> date:
+    return date.fromordinal(d.toordinal() - d.weekday())
 
 
 class PlanEstudio:
@@ -108,6 +118,19 @@ class PlanEstudio:
             existente = next((m for m in datos["materias"] if m["id"] == nombre or _plano(m["nombre"]) == _plano(nombre)), None)
             m = existente or {"id": _id(), "nombre": nombre, "corto": "", "prioridad": "media", "examen": "", "horas_objetivo": 0,
                               "color": len(datos["materias"]) % COLORES}
+            m.setdefault("tipo", "examen"), m.setdefault("meta_semanal", 0), m.setdefault("nivel", "")
+            if d.get("tipo"):
+                tipo = {"cursos": "curso", "programa": "curso", "idioma": "curso", "examenes": "examen"}.get(_plano(d["tipo"]), _plano(d["tipo"]))
+                if tipo not in TIPOS_MATERIA:
+                    raise ErrorEstudio("El tipo de materia debe ser «examen» (sección Estudio) o «curso» (sección Estudio de cursos).")
+                m["tipo"] = tipo
+            if "meta_semanal" in d:
+                try:
+                    m["meta_semanal"] = max(0.0, round(float(d.get("meta_semanal") or 0), 2))
+                except (TypeError, ValueError) as e:
+                    raise ErrorEstudio("«meta_semanal» debe ser un número de horas por semana.") from e
+            if "nivel" in d:
+                m["nivel"] = str(d.get("nivel") or "").strip()[:60]
             if d.get("nombre_nuevo"):
                 m["nombre"] = str(d["nombre_nuevo"]).strip()[:80]
             if d.get("corto") is not None or not m["corto"]:
@@ -211,6 +234,29 @@ class PlanEstudio:
             self.guardar(datos)
             return antes, dict(b)
 
+    def registrar_sesion(self, ref, minutos: int, ahora: datetime, titulo: str = "") -> dict:
+        """Guarda una sesión ya hecha (termina ahora) para llevar la cuenta de horas de un curso."""
+        try:
+            minutos = int(minutos)
+        except (TypeError, ValueError) as e:
+            raise ErrorEstudio("Los minutos deben ser un número.") from e
+        if not 5 <= minutos <= 600:
+            raise ErrorEstudio("La sesión debe durar entre 5 y 600 minutos.")
+        with _candado:
+            datos = self.cargar()
+            m = self.materia(datos, ref)
+            fin_min = ahora.hour * 60 + ahora.minute
+            fin_min = max(fin_min, 5)
+            ini_min = max(0, fin_min - minutos)
+            hhmm = lambda x: f"{x // 60:02d}:{x % 60:02d}"
+            b = {"id": _id(), "fecha": ahora.date().isoformat(), "inicio": hhmm(ini_min), "fin": hhmm(fin_min), "tipo": "estudio",
+                 "materia_id": m["id"], "prioridad": m["prioridad"], "titulo": (str(titulo).strip() or "Sesión registrada")[:140],
+                 "hecho": True, "evento_id": ""}
+            datos["bloques"].append(b)
+            datos["bloques"].sort(key=lambda x: (x["fecha"], x["inicio"]))
+            self.guardar(datos)
+            return b
+
     def poner_evento(self, bloque_id: str, evento_id: str) -> None:
         with _candado:
             datos = self.cargar()
@@ -267,12 +313,27 @@ class PlanEstudio:
             return "PLAN DE ESTUDIO: vacío (todavía no hay materias ni bloques)."
         horas = self.horas_por_materia(datos)
         fmt = lambda m: f"{m // 60} h {m % 60:02d}" if m % 60 else f"{m // 60} h"
-        lineas = ["PLAN DE ESTUDIO — MATERIAS:"]
-        for m in sorted(datos["materias"], key=lambda m: PRIORIDADES.index(m["prioridad"])):
+        lunes = lunes_de(hoy).isoformat()
+        domingo = date.fromordinal(lunes_de(hoy).toordinal() + 6).isoformat()
+        semana = {}
+        for b in datos["bloques"]:
+            if b["tipo"] == "estudio" and b.get("hecho") and lunes <= b["fecha"] <= domingo:
+                semana[b.get("materia_id")] = semana.get(b.get("materia_id"), 0) + self.minutos(b)
+        orden = sorted(datos["materias"], key=lambda m: PRIORIDADES.index(m["prioridad"]))
+        lineas = ["PLAN DE ESTUDIO — MATERIAS (sección «Estudio»):"]
+        for m in [x for x in orden if not es_curso(x)]:
             h = horas[m["id"]]
             extra = (f", examen {m['examen']}" if m["examen"] else "") + (f", meta {m['horas_objetivo']:g} h" if m["horas_objetivo"] else "")
             lineas.append(f"- {m['nombre']} («{m['corto']}», prioridad {m['prioridad']}{extra}): {fmt(h['plan'])} planificadas, "
                           f"{fmt(h['hecho'])} hechas (id={m['id']})")
+        cursos = [x for x in orden if es_curso(x)]
+        if cursos:
+            lineas.append(f"\nCURSOS (sección «Estudio de cursos», semana {lunes} a {domingo}):")
+            for m in cursos:
+                h = horas[m["id"]]
+                extra = (f", nivel {m['nivel']}" if m.get("nivel") else "") + (f", meta {m['meta_semanal']:g} h/semana" if m.get("meta_semanal") else "")
+                lineas.append(f"- {m['nombre']} («{m['corto']}», prioridad {m['prioridad']}{extra}): {fmt(semana.get(m['id'], 0))} hechas esta semana, "
+                              f"{fmt(h['hecho'])} hechas en total (id={m['id']})")
         desde = desde or hoy.isoformat()
         bloques = [b for b in datos["bloques"] if b["fecha"] >= desde]
         nombre = {m["id"]: m["corto"] for m in datos["materias"]}
