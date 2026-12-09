@@ -226,10 +226,6 @@ function Registro() {
           </>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2">
-              <Opcion activa={!esDocente} onClick={() => { setModoGasto("general"); setF({ ...f, docente: "", meses: [], monto: "" }); setError(""); }} color="coral" bloque>Gasto general</Opcion>
-              <Opcion activa={esDocente} onClick={() => { setModoGasto("docente"); setF({ ...f, concepto: "", meses: [], monto: "" }); setError(""); }} color="coral" bloque>Egresos fijos</Opcion>
-            </div>
             {esDocente ? (
               docentes === null ? <p className="text-sm text-slate-500">Cargando la lista de egresos fijos…</p> : docentes.length === 0 ? (
                 <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Estoy leyendo la lista de la pestaña EGRESOS FIJOS del libro. Cierra y vuelve a abrir la app en un minuto.</p>
@@ -253,8 +249,8 @@ function Registro() {
               )
             ) : (
               <label className="block"><Paso n="1">En qué se gastó</Paso>
-                <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder="Ej.: almuerzo, luz, gasolina…" />
-                <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola por tipo de gasto. Los sueldos van en «Pago a docente».</span></label>
+                <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder="Ej.: almuerzo, luz, pago sueldo vilma…" />
+                <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola. Para un sueldo escribe «pago» o «sueldo» y el nombre (ej.: pago sueldo vilma, pago jaime): va solo a EGRESOS FIJOS.</span></label>
             )}
           </>
         )}
