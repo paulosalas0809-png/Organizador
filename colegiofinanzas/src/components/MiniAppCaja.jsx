@@ -250,7 +250,13 @@ function Registro() {
             ) : (
               <label className="block"><Paso n="1">En qué se gastó</Paso>
                 <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder="Ej.: almuerzo, luz, pago sueldo vilma…" />
-                <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola. Para un sueldo escribe «pago» o «sueldo» y el nombre (ej.: pago sueldo vilma, pago jaime): va solo a EGRESOS FIJOS.</span></label>
+                <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola.</span>
+                <span className="mt-2 block rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-500/10 dark:text-sky-200">
+                  <b>Sueldos:</b> escribe «sueldo» y el nombre, y si quieres el mes que trabajó.<br />
+                  • <b>sueldo jaime noviembre</b> → va a noviembre en EGRESOS FIJOS y en el dashboard sale en <b>diciembre</b> (el mes siguiente, cuando se paga).<br />
+                  • <b>sueldo jaime</b> (sin mes) → cuenta como trabajo del mes anterior al pago.<br />
+                  • Para Vilma escribe <b>sueldo vilma</b> o <b>pago vilma</b>; solo «vilma» va a sus gastos de dueña.
+                </span></label>
             )}
           </>
         )}
