@@ -79,7 +79,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
 // DriveApp.getFiles() ← esta línea pide el permiso para exportar el libro; no la borres.
 
 const CLAVE = "${e}";
-const VERSION = 3;
+const VERSION = 4;
 const HOJA_GASTOS = "GASTOS 2026";
 const HOJA_INGRESOS = "INGRESOS 2026 REGULAR";
 const COLUMNA_ID = "ID APP";
@@ -112,7 +112,7 @@ function doPost(e) {
       return responder({ ok: true, mensaje: "Borrado de la hoja" });
     }
     if (!fila) fila = primeraVacia(hoja);
-    const dia = fecha(d.fecha);
+    const dia = fecha(d.fecha, libro);
     let valores;
     if (d.tipo === "gasto" && d.docente) {
       valores = [d.concepto + " · S/ " + Number(d.monto) + " (en planilla)", "", dia];
@@ -263,9 +263,12 @@ function primeraVacia(hoja) {
   return 2;
 }
 
-function fecha(texto) {
-  const p = String(texto || "").split("-").map(Number);
-  return p.length === 3 ? new Date(p[0], p[1] - 1, p[2]) : new Date();
+function fecha(texto, libro) {
+  // La fecha se arma en la zona horaria del libro (Lima): así el 9 de diciembre no aparece como 8.
+  const zona = libro.getSpreadsheetTimeZone();
+  const t = String(texto || "");
+  return /^\\d{4}-\\d{2}-\\d{2}$/.test(t) ? Utilities.parseDate(t, zona, "yyyy-MM-dd")
+    : Utilities.parseDate(Utilities.formatDate(new Date(), zona, "yyyy-MM-dd"), zona, "yyyy-MM-dd");
 }
 
 function numero(v) {
