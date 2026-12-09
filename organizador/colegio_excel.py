@@ -343,17 +343,29 @@ def _filas_planilla(filas, col):
 
 
 def leer_docentes(contenido: bytes) -> list[dict]:
-    """Personal de la planilla (hoja de gastos): [{"nombre": "MIS MONICA", "sueldo": 2100.0}, ...]."""
+    """Personal de la planilla («EGRESOS FIJOS»): [{"nombre": "MIS MONICA", "sueldo": 2100.0, "concepto": "MIS MONICA"}, ...].
+
+    «concepto» es cómo se anota su pago en GASTOS 2026 para que la hoja lo reconozca (columna «ANOTAR EN GASTOS COMO»)."""
     from openpyxl import load_workbook
     libro = load_workbook(io.BytesIO(contenido), data_only=True, read_only=True)
-    for hoja in libro.worksheets:
-        if "gasto" not in _plano(hoja.title) or any(p in _plano(hoja.title) for p in NO_MOVIMIENTOS):
+    hojas = sorted(libro.worksheets, key=lambda h: "fijo" not in _plano(h.title))   # primero «EGRESOS FIJOS»
+    for hoja in hojas:
+        if any(p in _plano(hoja.title) for p in NO_MOVIMIENTOS):
             continue
         bloque = _bloque_planilla(hoja)
         if bloque:
             filas, col, sueldo, _ = bloque
-            return [{"nombre": nombre, "sueldo": (_monto(f[sueldo]) or 0) if sueldo is not None and sueldo < len(f) else 0}
-                    for _, nombre, f in _filas_planilla(filas, col)]
+            titulos = [_plano(v) for v in filas[0]]
+            anotar = next((i for i, t in enumerate(titulos) if t.startswith("anotar")), None)
+            celda = lambda f, i: f[i] if i is not None and i < len(f) else None  # noqa: E731
+            docentes = []
+            for _, nombre, f in _filas_planilla(filas, col):
+                sueldo_ = _monto(celda(f, sueldo)) or 0
+                concepto = _texto(celda(f, anotar)) if anotar is not None else nombre
+                if anotar is not None and not concepto:
+                    continue                                # filas sin persona (PAGO, SERVICIOS, COMIDAS)
+                docentes.append({"nombre": nombre, "sueldo": sueldo_, "concepto": concepto or nombre})
+            return docentes
     return []
 
 

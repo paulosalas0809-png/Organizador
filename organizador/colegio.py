@@ -283,6 +283,14 @@ def _hay_destino(datos: dict) -> bool:
 _escribiendo = threading.Lock()          # un registro a la vez: evita que dos caigan en la misma fila
 
 
+def _como_gasto(tx: dict) -> dict:
+    """Un pago a docente se escribe como cualquier gasto (concepto + monto) en GASTOS 2026: la hoja lo lleva sola
+    a EGRESOS FIJOS. Así también sirven los scripts ya instalados, que no conocen este cambio."""
+    if tx.get("tipo") == "gasto" and tx.get("docente"):
+        return {**tx, "docente": "", "meses": []}
+    return tx
+
+
 def _enviar_registro(datos: dict, tx: dict, accion: str) -> tuple[bool, str, list | None]:
     """Escribe el registro en el libro. Devuelve (ok, mensaje, cambios en la hoja del grado o None)."""
     libro = _libro_id(datos)
@@ -292,7 +300,7 @@ def _enviar_registro(datos: dict, tx: dict, accion: str) -> tuple[bool, str, lis
             return False, "La conexión con Google venció: vuelve a pulsar «Conectar con Google».", None
         try:
             with _escribiendo:
-                mensaje, cambios = colegio_sheets.escribir(creds, libro, tx, accion)
+                mensaje, cambios = colegio_sheets.escribir(creds, libro, _como_gasto(tx), accion)
             return True, mensaje, cambios
         except colegio_sheets.ErrorHoja as e:
             return False, str(e), None
@@ -301,9 +309,7 @@ def _enviar_registro(datos: dict, tx: dict, accion: str) -> tuple[bool, str, lis
     url = datos["config"].get("webhook", "")
     if not url:
         return False, "Sin conexión con la hoja.", None
-    if tx.get("docente") and datos["config"].get("scriptVersion", 0) < SCRIPT_DOCENTES:
-        return False, "Para anotar pagos de docentes, actualiza el código del script con el del panel.", None
-    ok, mensaje = _enviar(url, _fila(tx, accion))
+    ok, mensaje = _enviar(url, _fila(_como_gasto(tx), accion))
     return ok, mensaje, None
 
 
@@ -431,12 +437,15 @@ def _validar(d: dict, base: dict | None = None) -> tuple[dict | None, str | None
         if categoria not in CATEGORIAS["ingreso"]:
             categoria = "Matrículas" if meses == ["Matrícula"] else "Pensiones"
     elif " ".join(str(valor("docente")).split()):
-        # Pago a un docente: va a su casilla de la planilla (hoja de gastos), no como gasto suelto
+        # Pago a un docente: se anota en GASTOS 2026 con su nombre y el mes trabajado («MIS MONICA noviembre»);
+        # la hoja lo suma sola en su casilla de EGRESOS FIJOS y en el dashboard de egresos.
         docente = " ".join(str(valor("docente")).split())[:60]
         meses = [m for m in MESES_PLANILLA if m in (valor("meses", []) or [])]
-        if not meses:
-            return None, "Elige el mes que se le paga al docente."
-        campos.update(docente=docente, meses=meses, concepto=f"Planilla · {docente} · {', '.join(meses)}"[:120])
+        if len(meses) != 1:
+            return None, "Elige el mes que trabajó el docente (uno por pago)."
+        ficha = next((x for x in _cargar()["config"].get("docentes", []) if x.get("nombre") == docente), {})
+        nombre_hoja = ficha.get("concepto") or docente
+        campos.update(docente=docente, meses=meses, concepto=f"{nombre_hoja} {meses[0].lower()}"[:120])
         categoria = colegio_excel.CAT_PLANILLA
     else:
         if not concepto:

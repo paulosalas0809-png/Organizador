@@ -111,7 +111,9 @@ function Registro() {
   const sugerido = unidad * f.meses.filter((m) => m !== "Matrícula").length;
   const alternarMes = (m) => {
     const orden = esDocente ? MESES_PLANILLA : MESES_PAGO;
-    const meses = f.meses.includes(m) ? f.meses.filter((x) => x !== m) : orden.filter((x) => x === m || f.meses.includes(x));
+    // Al docente se le paga un mes trabajado por registro; al alumno se le pueden marcar varios meses
+    const meses = esDocente ? (f.meses.includes(m) ? [] : [m])
+      : f.meses.includes(m) ? f.meses.filter((x) => x !== m) : orden.filter((x) => x === m || f.meses.includes(x));
     const nuevoSugerido = unidad * meses.filter((x) => x !== "Matrícula").length;
     const montoAuto = !f.monto || Number(f.monto) === sugerido;
     setF({ ...f, meses, monto: montoAuto && nuevoSugerido ? String(nuevoSugerido) : f.monto });
@@ -119,7 +121,7 @@ function Registro() {
 
   const resumen = monto > 0 && (esIngreso
     ? f.alumno && f.meses.length ? `${f.alumno} (${f.grado.trim()}) · ${f.meses.join(", ")} · ${soles(monto)} por ${f.metodoPago}` : ""
-    : esDocente ? f.docente && f.meses.length ? `Pago a ${f.docente} · ${f.meses.join(", ")} · ${soles(monto)} (va a la planilla)` : ""
+    : esDocente ? f.docente && f.meses.length ? `Pago a ${f.docente} · trabajó ${f.meses[0]} · ${soles(monto)} (va a GASTOS 2026 y a EGRESOS FIJOS)` : ""
     : f.concepto.trim() ? `${f.concepto.trim()} · ${soles(monto)}` : "");
 
   const enviar = async (e) => {
@@ -240,11 +242,11 @@ function Registro() {
                     </select></label>
                   {f.docente && (
                     <div>
-                      <Paso n="2">Mes que se le paga <span className="font-normal text-slate-400">· puedes elegir varios</span></Paso>
+                      <Paso n="2">Mes que trabajó <span className="font-normal text-slate-400">· el de marzo se paga en abril: elige marzo</span></Paso>
                       <div className="grid grid-cols-4 gap-1.5">
                         {MESES_PLANILLA.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="coral" bloque compacto>{corto(m)}</Opcion>)}
                       </div>
-                      <span className="mt-1 block text-xs text-slate-500">Se suma en su casilla de la planilla (hoja GASTOS 2026) y cuenta como sueldo en los egresos.</span>
+                      <span className="mt-1 block text-xs text-slate-500">Se anota en GASTOS 2026 y la hoja lo suma sola en su casilla de EGRESOS FIJOS (mes trabajado) y en el dashboard de egresos.</span>
                     </div>
                   )}
                 </>
