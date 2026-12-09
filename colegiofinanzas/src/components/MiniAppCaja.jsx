@@ -132,7 +132,7 @@ function Registro() {
       if (!f.meses.length) return setError("Elige el mes que pagó.");
     }
     if (esDocente) {
-      if (!f.docente) return setError("Elige al docente.");
+      if (!f.docente) return setError("Elige a la persona de egresos fijos.");
       if (!f.meses.length) return setError("Elige el mes que se le paga.");
     } else if (!esIngreso && !f.concepto.trim()) return setError("Escribe en qué se gastó.");
     if (!(monto > 0)) return setError("Escribe el monto.");
@@ -228,14 +228,14 @@ function Registro() {
           <>
             <div className="grid grid-cols-2 gap-2">
               <Opcion activa={!esDocente} onClick={() => { setModoGasto("general"); setF({ ...f, docente: "", meses: [], monto: "" }); setError(""); }} color="coral" bloque>Gasto general</Opcion>
-              <Opcion activa={esDocente} onClick={() => { setModoGasto("docente"); setF({ ...f, concepto: "", meses: [], monto: "" }); setError(""); }} color="coral" bloque>Pago a docente</Opcion>
+              <Opcion activa={esDocente} onClick={() => { setModoGasto("docente"); setF({ ...f, concepto: "", meses: [], monto: "" }); setError(""); }} color="coral" bloque>Egresos fijos</Opcion>
             </div>
             {esDocente ? (
-              docentes === null ? <p className="text-sm text-slate-500">Cargando la planilla…</p> : docentes.length === 0 ? (
-                <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Aún no se leyó la planilla de docentes del libro. Dirección debe pulsar «Actualizar ahora» en la conexión con la hoja.</p>
+              docentes === null ? <p className="text-sm text-slate-500">Cargando la lista de egresos fijos…</p> : docentes.length === 0 ? (
+                <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Estoy leyendo la lista de la pestaña EGRESOS FIJOS del libro. Cierra y vuelve a abrir la app en un minuto.</p>
               ) : (
                 <>
-                  <label className="block"><Paso n="1">Docente o personal</Paso>
+                  <label className="block"><Paso n="1">Persona de egresos fijos</Paso>
                     <select className="field" value={f.docente} onChange={(e) => setF({ ...f, docente: e.target.value, meses: [], monto: "" })}>
                       <option value="">Elige a quién se paga…</option>
                       {docentes.map((d) => <option key={d.nombre} value={d.nombre}>{d.nombre}{d.sueldo ? ` · ${soles(d.sueldo, 0)}` : ""}</option>)}
@@ -260,7 +260,7 @@ function Registro() {
         )}
 
         <label className="block text-center">
-          <Paso n={esIngreso ? "4" : esDocente ? "3" : "2"} centro>{esIngreso ? "Monto pagado" : esDocente ? "Monto pagado al docente" : "Monto"}</Paso>
+          <Paso n={esIngreso ? "4" : esDocente ? "3" : "2"} centro>{esIngreso ? "Monto pagado" : esDocente ? "Monto pagado" : "Monto"}</Paso>
           <div className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 ${pasaTope ? "border-coral-500" : esIngreso ? "border-emerald-500/40" : "border-coral-400/40"}`}>
             <span className="text-2xl font-bold text-slate-400">S/</span>
             <input inputMode="decimal" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="0.00"

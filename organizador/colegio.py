@@ -442,7 +442,7 @@ def _validar(d: dict, base: dict | None = None) -> tuple[dict | None, str | None
         docente = " ".join(str(valor("docente")).split())[:60]
         meses = [m for m in MESES_PLANILLA if m in (valor("meses", []) or [])]
         if len(meses) != 1:
-            return None, "Elige el mes que trabajó el docente (uno por pago)."
+            return None, "Elige el mes trabajado (uno por pago)."
         ficha = next((x for x in _cargar()["config"].get("docentes", []) if x.get("nombre") == docente), {})
         nombre_hoja = ficha.get("concepto") or docente
         campos.update(docente=docente, meses=meses, concepto=f"{nombre_hoja} {meses[0].lower()}"[:120])
@@ -497,6 +497,10 @@ def caja_alumnos():
     datos = _cargar()
     if _usuario_activo(datos) is None and not session.get("cf_admin"):
         return jsonify(error="Ingresa tu PIN."), 401
+    if not datos["config"].get("docentes") and _enlace_excel(datos) and not _leyendo.locked() \
+            and time.time() - datos["config"].get("excelIntento", 0) > 60:
+        # Falta la lista de egresos fijos: se lee el libro ahora mismo en segundo plano (sin esperar a Dirección)
+        threading.Thread(target=_importar_excel, daemon=True).start()
     return jsonify(grados=datos["config"].get("grados", []), docentes=datos["config"].get("docentes", []))
 
 
