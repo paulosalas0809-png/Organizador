@@ -458,7 +458,7 @@ details.rehacer summary { cursor: pointer; color: var(--muted); font-size: 13.5p
   position: fixed; bottom: 10px; left: 10px; right: 10px; z-index: 40; border-radius: 22px;
   background: rgba(8, 30, 46, .72); border: 1px solid rgba(255, 255, 255, .16);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: 0 14px 40px rgba(2, 20, 34, .4);
-  display: grid; grid-template-columns: repeat(6, 1fr); padding: 6px; margin-bottom: env(safe-area-inset-bottom);
+  display: grid; grid-template-columns: repeat(7, 1fr); padding: 6px; margin-bottom: env(safe-area-inset-bottom);
 }
 .tabs button { border: 0; background: none; padding: 7px 0 5px; border-radius: 16px; font-size: 10.5px; font-weight: 500; color: rgba(234, 246, 252, .7); display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .tabs button .ic { width: 20px; height: 20px; }
@@ -586,3 +586,32 @@ input.interruptor:disabled { opacity: .6; cursor: default; }
 .est-vacio b { color: var(--text); font-size: 16px; }
 .est-vacio ul { text-align: left; display: grid; gap: 6px; padding: 0; list-style: none; font-size: 14px; }
 .est-vacio li { background: rgba(255, 255, 255, .55); border: 1px solid var(--glass-borde); border-radius: 12px; padding: 8px 12px; color: var(--text); }
+
+/* ---- Estudio de cursos */
+.cur-form { display: grid; gap: 12px; grid-template-columns: 1fr; margin-bottom: 14px; }
+@media (min-width: 760px) { .cur-form { grid-template-columns: 2fr 1.4fr 1fr; align-items: end; } .cur-form .fila-btn { grid-column: 1 / -1; } }
+.cur-form label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 500; }
+.cur-form input[type=number] { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; background: rgba(255, 255, 255, .7); }
+.cur-lista { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 16px; }
+@media (min-width: 760px) { .cur-lista { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } }
+.curso { position: relative; overflow: hidden; padding: 18px 18px 16px; display: grid; gap: 10px; }
+.curso::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--mc); }
+.curso .cur-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.curso .cur-top h2 { font-size: 19px; letter-spacing: -.02em; }
+.curso .nivel { font-size: 12px; font-weight: 600; color: var(--mc); background: var(--mc-soft); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.curso .cur-horas { display: flex; align-items: baseline; gap: 8px; }
+.curso .cur-horas b { font-size: 28px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.curso .cur-horas span { font-size: 13px; color: var(--muted); }
+.curso .mini { height: 7px; border-radius: 99px; background: rgba(11, 34, 51, .09); overflow: hidden; }
+.curso .mini i { display: block; height: 100%; background: var(--mc); border-radius: 99px; transition: width .3s; }
+.cur-semana { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cur-semana div { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.cur-semana i { width: 100%; height: 26px; border-radius: 8px; background: rgba(11, 34, 51, .07); display: grid; place-items: center; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--text); }
+.cur-semana i.si { background: var(--mc-soft); box-shadow: inset 0 0 0 1.5px var(--mc); }
+.cur-semana .hoy { color: var(--text); font-weight: 700; }
+.cur-datos { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.cur-datos b { color: var(--text); }
+.cur-registrar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cur-registrar select { border: 1px solid var(--line); border-radius: 12px; padding: 7px 10px; font: inherit; font-size: 13px; background: rgba(255, 255, 255, .7); }
+.cur-datos .ic { width: 14px; height: 14px; vertical-align: -2px; color: #ea580c; }
+.cur-registrar .btn .ic { width: 15px; height: 15px; }

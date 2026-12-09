@@ -477,7 +477,20 @@ def guardar_materia(a: dict) -> str:
     except ErrorEstudio as e:
         raise ErrorUsuario(str(e)) from None
     extra = (f", examen {m['examen']}" if m["examen"] else "") + (f", meta {m['horas_objetivo']:g} h" if m["horas_objetivo"] else "")
+    if m.get("tipo") == "curso":
+        extra += ", curso (pestaña «Estudio de cursos»)" + (f", nivel {m['nivel']}" if m.get("nivel") else "") \
+            + (f", meta {m['meta_semanal']:g} h/semana" if m.get("meta_semanal") else "")
     return f"Materia {'creada' if nueva else 'actualizada'}: «{m['nombre']}» («{m['corto']}», prioridad {m['prioridad']}{extra}, id={m['id']})."
+
+
+def registrar_sesion_curso(a: dict) -> str:
+    from .estudio import ErrorEstudio
+    w = _w()
+    try:
+        b = _plan().registrar_sesion(a.get("materia", ""), a.get("minutos"), w.ahora(), a.get("titulo", ""))
+    except ErrorEstudio as e:
+        raise ErrorUsuario(str(e)) from None
+    return f"Sesión registrada como hecha: {b['fecha']} {b['inicio']}-{b['fin']} «{b['titulo']}» (id={b['id']})."
 
 
 def quitar_materia(a: dict) -> str:
@@ -644,13 +657,21 @@ HERRAMIENTAS = {
                         ["bloques"], ESCRITURA),
     "ver_plan_estudio": (ver_plan_estudio, "Plan de estudio de la sección «Estudio» de Orga: materias (prioridad, examen, horas planificadas y hechas) y bloques por día con sus ids.",
                          {"desde": _p("string", "Mostrar bloques desde esta fecha AAAA-MM-DD (por defecto hoy)")}, [], SOLO_LECTURA),
-    "guardar_materia": (guardar_materia, "Crea una materia del plan de estudio, o actualiza la que tenga ese nombre (prioridad, examen, meta de horas, nombre corto).",
+    "guardar_materia": (guardar_materia, "Crea una materia del plan de estudio, o actualiza la que tenga ese nombre (prioridad, examen, meta de horas, nombre corto). "
+                        "Con tipo=«curso» va a la pestaña «Estudio de cursos» (inglés, Excel, Python, Power BI…: dedicación constante con meta semanal); "
+                        "con tipo=«examen» (por defecto) va a «Estudio» (finales, entregas).",
                         {"nombre": _p("string", "Nombre completo, p. ej. «Final Econometría»"),
                          "corto": _p("string", "Etiqueta corta para los bloques, p. ej. «Final Eco» (máx. 18 letras)"),
                          "prioridad": {"type": "string", "enum": ["alta", "media", "baja"], "description": "Prioridad de la materia"},
                          "examen": _p("string", "Fecha del examen o entrega AAAA-MM-DD (opcional; vacío para quitarla)"),
                          "horas_objetivo": _p("number", "Horas de estudio que quiere dedicarle (opcional)"),
-                         "nombre_nuevo": _p("string", "Para renombrar la materia (opcional)")}, ["nombre"], ESCRITURA),
+                         "nombre_nuevo": _p("string", "Para renombrar la materia (opcional)"),
+                         "tipo": {"type": "string", "enum": ["examen", "curso"], "description": "examen: sección Estudio · curso: pestaña Estudio de cursos"},
+                         "meta_semanal": _p("number", "Solo cursos: horas por semana que quiere dedicarle"),
+                         "nivel": _p("string", "Solo cursos: nivel o módulo actual, p. ej. «Básico 1»")}, ["nombre"], ESCRITURA),
+    "registrar_sesion_curso": (registrar_sesion_curso, "Registra una sesión de estudio YA HECHA (termina ahora) de una materia o curso, para llevar la cuenta de horas de la semana.",
+                               {"materia": _p("string", "Nombre, nombre corto o id"), "minutos": _p("number", "Duración en minutos (5-600)"),
+                                "titulo": _p("string", "Qué hizo, p. ej. «Listening unidad 2» (opcional)")}, ["materia", "minutos"], ESCRITURA),
     "quitar_materia": (quitar_materia, "Quita una materia del plan de estudio.",
                        {"materia": _p("string", "Nombre, nombre corto o id"), "borrar_bloques": _p("boolean", "true para borrar también sus bloques")},
                        ["materia"], {**ESCRITURA, "destructiveHint": True}),

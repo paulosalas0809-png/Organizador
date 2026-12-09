@@ -474,6 +474,34 @@ def api_estudio_marcar(bloque_id):
     return jsonify(hoy=ahora().date().isoformat(), **estudio.cargar())
 
 
+@app.post("/api/estudio/cursos")
+@requiere_login
+def api_estudio_curso():
+    """Crea o actualiza un curso de la pestaña «Estudio de cursos» (nombre, nivel, meta semanal)."""
+    d = request.json or {}
+    datos = {"nombre": d.get("nombre", ""), "tipo": "curso"}
+    for k in ("nivel", "meta_semanal", "corto", "prioridad"):
+        if k in d and d[k] not in (None, ""):
+            datos[k] = d[k]
+    try:
+        estudio.guardar_materia(datos)
+    except ErrorEstudio as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(hoy=ahora().date().isoformat(), **estudio.cargar())
+
+
+@app.post("/api/estudio/sesion")
+@requiere_login
+def api_estudio_sesion():
+    """Registra una sesión ya hecha de un curso (termina ahora)."""
+    d = request.json or {}
+    try:
+        estudio.registrar_sesion(d.get("materia", ""), d.get("minutos"), ahora(), d.get("titulo", ""))
+    except ErrorEstudio as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(hoy=ahora().date().isoformat(), **estudio.cargar())
+
+
 @app.delete("/api/estudio/bloques/<bloque_id>")
 @requiere_login
 def api_estudio_borrar(bloque_id):
