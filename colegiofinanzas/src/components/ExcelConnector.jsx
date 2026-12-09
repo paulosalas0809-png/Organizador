@@ -89,6 +89,7 @@ export default function ExcelConnector() {
           )}
           {!guardado && <p className="text-xs text-amber-700 dark:text-amber-300">Tienes cambios sin guardar en el enlace.</p>}
           {datos.config.webhook && datos.config.scriptVersion < 2 && <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Actualiza el código del script con el de abajo (trae tu clave de seguridad) y pulsa «Probar conexión». Hasta entonces tu libro debe seguir compartido para que el panel pueda leerlo.</p>}
+          {datos.config.webhook && datos.config.scriptVersion === 2 && <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Hay una versión nueva del script que anota los pagos de docentes en la planilla. Copia el código de abajo, pégalo en Apps Script, implementa una nueva versión (Administrar implementaciones → editar → Nueva versión) y pulsa «Probar conexión».</p>}
           {datos.config.webhook && datos.config.scriptVersion >= 2 && <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 size={14} />Script seguro (con clave). Ya puedes poner tu libro como «Restringido» en Compartir.</p>}
         </section>
 

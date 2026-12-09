@@ -5,6 +5,8 @@ export const appsScript = (clave) => `// ColegioFinanzas OS → libro del colegi
 // Copia la URL que termina en /exec y pégala en el panel de ColegioFinanzas.
 //
 // · Gasto   → fila nueva en GASTOS 2026 (concepto, monto, fecha).
+// · Pago a docente → se suma en su casilla del mes en la planilla (columna «DOCENTE / PERSONAL» de GASTOS 2026);
+//             en la lista de gastos queda una línea de constancia sin monto, para no contarlo dos veces.
 // · Ingreso → fila nueva en INGRESOS 2026 REGULAR (fecha, alumno, medio, importe, grado, mes)
 //             y el monto se suma en la casilla del alumno y del mes en la hoja de su grado.
 // Cada fila guarda su código en la columna «ID APP» para poder corregirla o borrarla desde el panel.
@@ -13,7 +15,7 @@ export const appsScript = (clave) => `// ColegioFinanzas OS → libro del colegi
 // DriveApp.getFiles() ← esta línea pide el permiso para exportar el libro; no la borres.
 
 const CLAVE = "${clave}";
-const VERSION = 2;
+const VERSION = 3;
 const HOJA_GASTOS = "GASTOS 2026";
 const HOJA_INGRESOS = "INGRESOS 2026 REGULAR";
 const COLUMNA_ID = "ID APP";
@@ -48,7 +50,11 @@ function doPost(e) {
     if (!fila) fila = primeraVacia(hoja);
     const dia = fecha(d.fecha);
     let valores;
-    if (d.tipo === "gasto") {
+    if (d.tipo === "gasto" && d.docente) {
+      valores = [d.concepto + " · S/ " + Number(d.monto) + " (en planilla)", "", dia];
+      hoja.getRange(fila, 1, 1, 3).setValues([valores]);
+      hoja.getRange(fila, 3).setNumberFormat("d-mmm");
+    } else if (d.tipo === "gasto") {
       valores = [d.concepto, Number(d.monto), dia];
       hoja.getRange(fila, 1, 1, 3).setValues([valores]);
       hoja.getRange(fila, 3).setNumberFormat("d-mmm");
@@ -60,6 +66,11 @@ function doPost(e) {
     }
     const celdaId = hoja.getRange(fila, colId).setValue(d.id);
     let mensaje = "Anotado en " + hoja.getName() + ", fila " + fila;
+    if (d.tipo === "gasto" && d.docente && d.meses) {
+      const r = anotarDocente(hoja, d);
+      celdaId.setNote(JSON.stringify(r.cambios));
+      mensaje += r.aviso ? " · " + r.aviso : " y en la planilla de docentes";
+    }
     if (d.tipo !== "gasto" && d.grado && d.alumno && d.meses) {
       const r = anotarGrado(libro, d, dia);
       celdaId.setNote(JSON.stringify(r.cambios));
@@ -103,6 +114,41 @@ function anotarGrado(libro, d, dia) {
       hoja.getRange(filaAlumno + 1, col + 2).setValue(dia).setNumberFormat("dd/mm/yyyy");
       cambios.push({ h: hoja.getName(), f: filaAlumno + 1, c: col + 2, fecha: true });
     }
+  });
+  return { cambios: cambios, aviso: noHallados.length ? "no encontré la columna de " + noHallados.join(", ") : "" };
+}
+
+// ---------------------------------------------------------------- planilla de docentes
+
+function anotarDocente(hoja, d) {
+  const datos = hoja.getRange(1, 1, 80, Math.min(hoja.getMaxColumns(), 52)).getValues();
+  const titulos = datos[0].map(plano);
+  const col = titulos.findIndex(function (t) { return t.indexOf("DOCENTE") === 0; });
+  if (col < 0) return { cambios: [], aviso: "no encontré la planilla de docentes (columna «DOCENTE / PERSONAL»)" };
+  const buscado = plano(d.docente);
+  let fila = -1, libre = -1;
+  for (let i = 1; i < datos.length; i++) {
+    const nombre = plano(datos[i][col]);
+    if (nombre.indexOf("TOTAL") >= 0) break;
+    if (nombre === buscado) { fila = i; break; }
+    if (!nombre && libre < 0) libre = i;
+  }
+  if (fila < 0) {
+    if (libre < 0) return { cambios: [], aviso: "la planilla no tiene filas libres para un docente nuevo" };
+    fila = libre;
+    hoja.getRange(fila + 1, col + 1).setValue(String(d.docente).toUpperCase());
+  }
+  const meses = String(d.meses).split(",").map(function (m) { return m.trim(); }).filter(String);
+  const parte = Math.round(Number(d.monto) / meses.length * 100) / 100;
+  const cambios = [], noHallados = [];
+  meses.forEach(function (mes) {
+    const nombres = MESES[mes] || [plano(mes)];
+    let c = -1;
+    for (let j = col + 1; j < titulos.length; j++) if (nombres.indexOf(titulos[j]) >= 0) { c = j; break; }
+    if (c < 0) { noHallados.push(mes); return; }
+    const celda = hoja.getRange(fila + 1, c + 1);
+    celda.setValue(numero(celda.getValue()) + parte);
+    cambios.push({ h: hoja.getName(), f: fila + 1, c: c + 1, m: parte });
   });
   return { cambios: cambios, aviso: noHallados.length ? "no encontré la columna de " + noHallados.join(", ") : "" };
 }

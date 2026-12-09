@@ -204,6 +204,7 @@ def leer(contenido: bytes) -> tuple[list[dict], dict]:
     info = {"hojas": [], "ingresos": 0, "gastos": 0, "totalIngresos": 0.0, "totalGastos": 0.0,
             "fechasCompletadas": 0, "omitidas": 0}
 
+    excluidas = _excluidas(libro)
     for n, hoja in enumerate(libro.worksheets):
         titulo = _plano(hoja.title)
         if any(p in titulo for p in NO_MOVIMIENTOS):
@@ -240,6 +241,8 @@ def leer(contenido: bytes) -> tuple[list[dict], dict]:
             if monto <= 0 or ultima is None:
                 info["omitidas"] += 1                      # importe en cero, o aún no apareció ninguna fecha
                 continue
+            if tipo == "gasto" and numero in excluidas:
+                continue                                   # sueldo que ya está en la planilla de docentes
             if propia is None:
                 info["fechasCompletadas"] += 1             # regla: usar la fecha inmediata anterior
             if tipo == "gasto":
@@ -262,6 +265,12 @@ def leer(contenido: bytes) -> tuple[list[dict], dict]:
             cuenta += 1
             info["ingresos" if tipo == "ingreso" else "gastos"] += 1
             info["totalIngresos" if tipo == "ingreso" else "totalGastos"] += monto
+        if tipo == "gasto":
+            planilla = _planilla(hoja, n, ultima.year if ultima else date.today().year)
+            tx.extend(planilla)
+            cuenta += len(planilla)
+            info["gastos"] += len(planilla)
+            info["totalGastos"] += sum(t["monto"] for t in planilla)
         info["hojas"].append({"nombre": hoja.title.strip(), "tipo": tipo, "filas": cuenta})
 
     if not info["hojas"]:
@@ -302,3 +311,81 @@ def leer_alumnos(contenido: bytes) -> list[dict]:
         if alumnos:
             grados.append({"hoja": hoja.title, "alumnos": sorted(alumnos, key=lambda a: _plano(a["nombre"]))})
     return grados
+
+
+# ---------------------------------------------------------------- planilla de docentes (en la hoja de gastos)
+
+CAT_PLANILLA = "Planilla Docente/Administrativa"
+_MESES_PLANOS = {_plano(m): i + 1 for i, m in enumerate(MESES)} | {"septiembre": 9, "seiembre": 9}
+
+
+def _bloque_planilla(hoja):
+    """Ubica la planilla dentro de la hoja de gastos: (filas, col. del nombre, col. del sueldo, {col: mes})."""
+    filas = list(hoja.iter_rows(min_row=1, max_row=80, values_only=True))
+    if not filas:
+        return None
+    titulos = [_plano(v) for v in filas[0]]
+    col = next((i for i, t in enumerate(titulos) if t.startswith("docente")), None)
+    if col is None:
+        return None
+    sueldo = next((i for i in range(col + 1, len(titulos)) if titulos[i].startswith("sueldo")), None)
+    meses = {i: _MESES_PLANOS[titulos[i]] for i in range(col + 1, len(titulos)) if titulos[i] in _MESES_PLANOS}
+    return filas, col, sueldo, meses
+
+
+def _filas_planilla(filas, col):
+    for numero, fila in enumerate(filas[1:], start=2):
+        nombre = _texto(fila[col]) if fila and col < len(fila) else ""
+        if "total" in _plano(nombre) or nombre.startswith("Anota"):
+            break
+        if nombre:
+            yield numero, nombre, fila
+
+
+def leer_docentes(contenido: bytes) -> list[dict]:
+    """Personal de la planilla (hoja de gastos): [{"nombre": "MIS MONICA", "sueldo": 2100.0}, ...]."""
+    from openpyxl import load_workbook
+    libro = load_workbook(io.BytesIO(contenido), data_only=True, read_only=True)
+    for hoja in libro.worksheets:
+        if "gasto" not in _plano(hoja.title) or any(p in _plano(hoja.title) for p in NO_MOVIMIENTOS):
+            continue
+        bloque = _bloque_planilla(hoja)
+        if bloque:
+            filas, col, sueldo, _ = bloque
+            return [{"nombre": nombre, "sueldo": (_monto(f[sueldo]) or 0) if sueldo is not None and sueldo < len(f) else 0}
+                    for _, nombre, f in _filas_planilla(filas, col)]
+    return []
+
+
+def _planilla(hoja, n: int, anio: int) -> list[dict]:
+    """Cada casilla con monto de la planilla es un gasto del último día de su mes."""
+    bloque = _bloque_planilla(hoja)
+    if not bloque:
+        return []
+    filas, col, _, meses = bloque
+    tx = []
+    for numero, nombre, fila in _filas_planilla(filas, col):
+        for c, mes in meses.items():
+            monto = _monto(fila[c]) if c < len(fila) else None
+            if not monto or monto <= 0:
+                continue
+            dia = (date(anio + (mes == 12), mes % 12 + 1, 1) - timedelta(days=1))
+            tx.append({
+                "id": f"xp{n}-{numero}-{mes}", "fecha": dia.isoformat(), "hora": "00:00:00", "semana": dia.isocalendar()[1],
+                "mes": MESES[mes - 1], "tipo": "gasto", "categoria": CAT_PLANILLA, "concepto": f"Planilla · {nombre}",
+                "monto": monto, "metodoPago": "Sin especificar", "nOperacion": "", "registradoPor": "Excel", "userId": None,
+                "sync": "excel", "origen": "excel", "fila": numero, "hoja": hoja.title.strip(),
+            })
+    return tx
+
+
+def _excluidas(libro) -> set[int]:
+    """Filas de la hoja de gastos que la hoja CALCULOS no cuenta porque ese sueldo ya está en la planilla."""
+    hoja = next((h for h in libro.worksheets if "calculo" in _plano(h.title)), None)
+    if hoja is None:
+        return set()
+    filas = hoja.iter_rows(min_row=1, min_col=24, max_col=24, values_only=True)
+    titulo = next(filas, (None,))[0]
+    if not _plano(titulo).startswith("r_excluir"):
+        return set()
+    return {numero for numero, (v,) in enumerate(filas, start=2) if v is True or _plano(v) == "true"}

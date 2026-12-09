@@ -74,7 +74,9 @@ function Ingreso() {
 }
 
 const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const VACIO = { monto: "", metodoPago: "BCP", concepto: "", nOperacion: "", grado: "", alumno: "", meses: [] };
+const VACIO = { monto: "", metodoPago: "BCP", concepto: "", nOperacion: "", grado: "", alumno: "", meses: [], docente: "" };
+const MESES_PLANILLA = MESES_PAGO.filter((m) => m !== "Matrícula");
+const corto = (m) => (m === "Matrícula" ? "Matríc." : m === "Setiembre" ? "Set." : m === "Noviembre" ? "Nov." : m === "Diciembre" ? "Dic." : m);
 const sinTildes = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 function Registro() {
@@ -85,6 +87,8 @@ function Registro() {
   const [f, setF] = useState(VACIO);
   const [fechaMov, setFechaMov] = useState(hoyISO);
   const [grados, setGrados] = useState(null);
+  const [docentes, setDocentes] = useState(null);
+  const [modoGasto, setModoGasto] = useState("general");
   const [buscar, setBuscar] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -92,23 +96,30 @@ function Registro() {
   const monto = parseFloat(String(f.monto).replace(",", ".")) || 0;
   const pasaTope = u.tope > 0 && monto > u.tope;
   const esIngreso = tipo === "ingreso";
+  const esDocente = !esIngreso && modoGasto === "docente";
 
-  useEffect(() => { api("/caja/alumnos").then((r) => setGrados(r.grados || [])).catch(() => setGrados([])); }, []);
+  useEffect(() => {
+    api("/caja/alumnos").then((r) => { setGrados(r.grados || []); setDocentes(r.docentes || []); }).catch(() => { setGrados([]); setDocentes([]); });
+  }, []);
+  const docente = docentes?.find((d) => d.nombre === f.docente);
   const grado = grados?.find((g) => g.hoja === f.grado);
   const alumno = grado?.alumnos.find((a) => a.nombre === f.alumno);
   const lista = grado ? grado.alumnos.filter((a) => sinTildes(a.nombre).includes(sinTildes(buscar.trim()))) : [];
 
-  // Monto sugerido: la pensión del alumno por cada mes elegido (la matrícula se escribe a mano)
-  const sugerido = alumno?.pension ? alumno.pension * f.meses.filter((m) => m !== "Matrícula").length : 0;
+  // Monto sugerido: la pensión del alumno (o el sueldo del docente) por cada mes elegido; la matrícula se escribe a mano
+  const unidad = esDocente ? docente?.sueldo || 0 : alumno?.pension || 0;
+  const sugerido = unidad * f.meses.filter((m) => m !== "Matrícula").length;
   const alternarMes = (m) => {
-    const meses = f.meses.includes(m) ? f.meses.filter((x) => x !== m) : MESES_PAGO.filter((x) => x === m || f.meses.includes(x));
-    const nuevoSugerido = alumno?.pension ? alumno.pension * meses.filter((x) => x !== "Matrícula").length : 0;
+    const orden = esDocente ? MESES_PLANILLA : MESES_PAGO;
+    const meses = f.meses.includes(m) ? f.meses.filter((x) => x !== m) : orden.filter((x) => x === m || f.meses.includes(x));
+    const nuevoSugerido = unidad * meses.filter((x) => x !== "Matrícula").length;
     const montoAuto = !f.monto || Number(f.monto) === sugerido;
     setF({ ...f, meses, monto: montoAuto && nuevoSugerido ? String(nuevoSugerido) : f.monto });
   };
 
   const resumen = monto > 0 && (esIngreso
     ? f.alumno && f.meses.length ? `${f.alumno} (${f.grado.trim()}) · ${f.meses.join(", ")} · ${soles(monto)} por ${f.metodoPago}` : ""
+    : esDocente ? f.docente && f.meses.length ? `Pago a ${f.docente} · ${f.meses.join(", ")} · ${soles(monto)} (va a la planilla)` : ""
     : f.concepto.trim() ? `${f.concepto.trim()} · ${soles(monto)}` : "");
 
   const enviar = async (e) => {
@@ -118,15 +129,19 @@ function Registro() {
       if (!f.alumno) return setError("Elige al alumno.");
       if (!f.meses.length) return setError("Elige el mes que pagó.");
     }
-    if (!esIngreso && !f.concepto.trim()) return setError("Escribe en qué se gastó.");
+    if (esDocente) {
+      if (!f.docente) return setError("Elige al docente.");
+      if (!f.meses.length) return setError("Elige el mes que se le paga.");
+    } else if (!esIngreso && !f.concepto.trim()) return setError("Escribe en qué se gastó.");
     if (!(monto > 0)) return setError("Escribe el monto.");
     setEnviando(true); setError("");
     try {
       const cuerpo = esIngreso
         ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, grado: f.grado, alumno: f.alumno, meses: f.meses, concepto: f.concepto, fecha: fechaMov }
+        : esDocente ? { tipo, monto, metodoPago: "Efectivo", docente: f.docente, meses: f.meses, nOperacion: f.nOperacion, fecha: fechaMov }
         : { tipo, monto, metodoPago: "Efectivo", concepto: f.concepto, nOperacion: f.nOperacion, fecha: fechaMov };
       await registrar(cuerpo);
-      setF({ ...VACIO, grado: f.grado, metodoPago: f.metodoPago }); setBuscar("");
+      setF({ ...VACIO, grado: f.grado, metodoPago: f.metodoPago, meses: esDocente ? f.meses : [] }); setBuscar("");
       setHecho(true); setTimeout(() => setHecho(false), 3500); window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) { setError(err.message); }
     setEnviando(false);
@@ -200,7 +215,7 @@ function Registro() {
                   <div>
                     <Paso n="3">Mes que paga <span className="font-normal text-slate-400">· puedes elegir varios</span></Paso>
                     <div className="grid grid-cols-4 gap-1.5">
-                      {MESES_PAGO.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="emerald" bloque compacto>{m === "Matrícula" ? "Matríc." : m === "Setiembre" ? "Set." : m === "Noviembre" ? "Nov." : m === "Diciembre" ? "Dic." : m}</Opcion>)}
+                      {MESES_PAGO.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="emerald" bloque compacto>{corto(m)}</Opcion>)}
                     </div>
                   </div>
                 )}
@@ -208,13 +223,42 @@ function Registro() {
             )}
           </>
         ) : (
-          <label className="block"><Paso n="1">En qué se gastó</Paso>
-            <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder="Ej.: almuerzo, pago Jaime, luz, gasolina…" />
-            <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola por tipo de gasto.</span></label>
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <Opcion activa={!esDocente} onClick={() => { setModoGasto("general"); setF({ ...f, docente: "", meses: [], monto: "" }); setError(""); }} color="coral" bloque>Gasto general</Opcion>
+              <Opcion activa={esDocente} onClick={() => { setModoGasto("docente"); setF({ ...f, concepto: "", meses: [], monto: "" }); setError(""); }} color="coral" bloque>Pago a docente</Opcion>
+            </div>
+            {esDocente ? (
+              docentes === null ? <p className="text-sm text-slate-500">Cargando la planilla…</p> : docentes.length === 0 ? (
+                <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Aún no se leyó la planilla de docentes del libro. Dirección debe pulsar «Actualizar ahora» en la conexión con la hoja.</p>
+              ) : (
+                <>
+                  <label className="block"><Paso n="1">Docente o personal</Paso>
+                    <select className="field" value={f.docente} onChange={(e) => setF({ ...f, docente: e.target.value, meses: [], monto: "" })}>
+                      <option value="">Elige a quién se paga…</option>
+                      {docentes.map((d) => <option key={d.nombre} value={d.nombre}>{d.nombre}{d.sueldo ? ` · ${soles(d.sueldo, 0)}` : ""}</option>)}
+                    </select></label>
+                  {f.docente && (
+                    <div>
+                      <Paso n="2">Mes que se le paga <span className="font-normal text-slate-400">· puedes elegir varios</span></Paso>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {MESES_PLANILLA.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="coral" bloque compacto>{corto(m)}</Opcion>)}
+                      </div>
+                      <span className="mt-1 block text-xs text-slate-500">Se suma en su casilla de la planilla (hoja GASTOS 2026) y cuenta como sueldo en los egresos.</span>
+                    </div>
+                  )}
+                </>
+              )
+            ) : (
+              <label className="block"><Paso n="1">En qué se gastó</Paso>
+                <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder="Ej.: almuerzo, luz, gasolina…" />
+                <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola por tipo de gasto. Los sueldos van en «Pago a docente».</span></label>
+            )}
+          </>
         )}
 
         <label className="block text-center">
-          <Paso n={esIngreso ? "4" : "2"} centro>{esIngreso ? "Monto pagado" : "Monto"}</Paso>
+          <Paso n={esIngreso ? "4" : esDocente ? "3" : "2"} centro>{esIngreso ? "Monto pagado" : esDocente ? "Monto pagado al docente" : "Monto"}</Paso>
           <div className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 ${pasaTope ? "border-coral-500" : esIngreso ? "border-emerald-500/40" : "border-coral-400/40"}`}>
             <span className="text-2xl font-bold text-slate-400">S/</span>
             <input inputMode="decimal" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="0.00"

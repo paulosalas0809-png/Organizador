@@ -2,6 +2,8 @@
 
 Con la cuenta de Google que Dirección conecta una sola vez, el servidor escribe cada registro de la Mini-App:
   · Gasto   → fila nueva en GASTOS 2026 (concepto, monto, fecha).
+  · Pago a docente → el monto se suma en su casilla del mes en la planilla (columna «DOCENTE / PERSONAL» de
+              GASTOS 2026); en la lista de gastos queda solo una línea de constancia, sin monto, para no contarlo dos veces.
   · Ingreso → fila nueva en INGRESOS 2026 REGULAR (fecha, alumno, medio, importe, grado, mes) y el monto
               se suma en la casilla del alumno y del mes en la hoja de su grado.
 Cada fila guarda el código del registro en la columna «ID APP», para corregirla o borrarla después.
@@ -159,7 +161,8 @@ def _escribir(hojas, libro_id: str, tx: dict, accion: str) -> tuple[str, list]:
         fila = len(usadas) + 1
     dia = _fecha_texto(tx.get("fecha"))
     if tx["tipo"] == "gasto":
-        datos = [[tx.get("concepto", ""), tx["monto"], dia]]
+        datos = [[tx.get("concepto", "") + (f" · S/ {tx['monto']:g} (en planilla)" if tx.get("docente") else ""),
+                  "" if tx.get("docente") else tx["monto"], dia]]
         rango = f"{h}!A{fila}:C{fila}"
     else:
         meses = ", ".join(tx.get("meses") or []).upper()
@@ -172,6 +175,9 @@ def _escribir(hojas, libro_id: str, tx: dict, accion: str) -> tuple[str, list]:
     ]}).execute()
 
     mensaje, cambios = f"Anotado en {nombre}, fila {fila}", []
+    if tx["tipo"] == "gasto" and tx.get("docente") and tx.get("meses"):
+        cambios, aviso = _anotar_docente(valores, libro_id, tx)
+        mensaje += f" · {aviso}" if aviso else " y en la planilla de docentes"
     if tx["tipo"] == "ingreso" and tx.get("grado") and tx.get("alumno") and tx.get("meses"):
         cambios, aviso = _anotar_grado(valores, libro_id, tx, dia)
         mensaje += f" · {aviso}" if aviso else f" y en {tx['grado'].strip()}"
@@ -210,6 +216,47 @@ def _anotar_grado(valores, libro_id: str, tx: dict, dia: str) -> tuple[list, str
         if col + 1 < len(titulos) and titulos[col + 1] == "FECHA" and junto in ("", None):
             escribir.append({"range": f"{h}!{_letra(col + 2)}{fila + 1}", "values": [[dia]]})
             cambios.append({"h": hoja, "f": fila + 1, "c": col + 2, "fecha": True})
+    if escribir:
+        valores.batchUpdate(spreadsheetId=libro_id, body={"valueInputOption": "USER_ENTERED", "data": escribir}).execute()
+    return cambios, (f"no encontré la columna de {', '.join(faltan)}" if faltan else "")
+
+
+def _anotar_docente(valores, libro_id: str, tx: dict) -> tuple[list, str]:
+    """Suma el pago en la casilla del docente y del mes; si el docente no está, lo agrega en una fila libre."""
+    h = _a1(HOJA_GASTOS)
+    datos = valores.get(spreadsheetId=libro_id, range=f"{h}!A1:AZ80", valueRenderOption="UNFORMATTED_VALUE").execute().get("values") or []
+    titulos = [_plano(v) for v in (datos[0] if datos else [])]
+    col = next((j for j, t in enumerate(titulos) if t.startswith("DOCENTE")), None)
+    if col is None:
+        return [], "no encontré la planilla de docentes (columna «DOCENTE / PERSONAL»)"
+    celda = lambda i, j: datos[i][j] if i < len(datos) and j < len(datos[i]) else ""  # noqa: E731
+    buscado, fila, libre = _plano(tx["docente"]), None, None
+    for i in range(1, 80):
+        nombre = _plano(celda(i, col))
+        if "TOTAL" in nombre:
+            break
+        if nombre == buscado:
+            fila = i
+            break
+        if not nombre and libre is None:
+            libre = i
+    escribir = []
+    if fila is None:
+        if libre is None:
+            return [], "la planilla no tiene filas libres para un docente nuevo"
+        fila = libre
+        escribir.append({"range": f"{h}!{_letra(col + 1)}{fila + 1}", "values": [[tx["docente"].upper()]]})
+    meses = tx["meses"]
+    parte = round(tx["monto"] / len(meses), 2)
+    cambios, faltan = [], []
+    for mes in meses:
+        nombres = MESES.get(mes, [_plano(mes)])
+        c = next((j for j in range(col + 1, len(titulos)) if titulos[j] in nombres), None)
+        if c is None:
+            faltan.append(mes)
+            continue
+        escribir.append({"range": f"{h}!{_letra(c + 1)}{fila + 1}", "values": [[round(_numero(celda(fila, c)) + parte, 2)]]})
+        cambios.append({"h": HOJA_GASTOS, "f": fila + 1, "c": c + 1, "m": parte})
     if escribir:
         valores.batchUpdate(spreadsheetId=libro_id, body={"valueInputOption": "USER_ENTERED", "data": escribir}).execute()
     return cambios, (f"no encontré la columna de {', '.join(faltan)}" if faltan else "")

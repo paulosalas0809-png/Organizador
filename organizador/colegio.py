@@ -44,10 +44,12 @@ CATEGORIAS = {
 METODOS = ["BCP", "Efectivo", "Yape / Plin", "BBVA", "Transferencia Bancaria", "Tarjeta"]
 PERMISOS = ["ambos", "ingresos", "gastos"]
 COLUMNAS = ["id", "fecha", "hora", "semana", "mes", "tipo", "categoria", "concepto", "monto", "metodoPago", "registradoPor",
-            "alumno", "grado", "meses"]
+            "alumno", "grado", "meses", "docente"]
 MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"]
 # Lo que se puede pagar de cada alumno: la matrícula y las pensiones de marzo a diciembre
 MESES_PAGO = ["Matrícula"] + MESES[2:]
+MESES_PLANILLA = MESES[2:]               # meses de la planilla de docentes
+SCRIPT_DOCENTES = 3                      # versión del script que ya sabe anotar en la planilla
 
 
 # ---------------------------------------------------------------- almacenamiento
@@ -299,6 +301,8 @@ def _enviar_registro(datos: dict, tx: dict, accion: str) -> tuple[bool, str, lis
     url = datos["config"].get("webhook", "")
     if not url:
         return False, "Sin conexión con la hoja.", None
+    if tx.get("docente") and datos["config"].get("scriptVersion", 0) < SCRIPT_DOCENTES:
+        return False, "Para anotar pagos de docentes, actualiza el código del script con el del panel.", None
     ok, mensaje = _enviar(url, _fila(tx, accion))
     return ok, mensaje, None
 
@@ -346,7 +350,7 @@ def _importar_excel(enlace: str | None = None) -> dict:
     with _leyendo:
         enlace = enlace if enlace is not None else _enlace_excel(_cargar())
         ahora = datetime.now(ZONA)
-        alumnos = None
+        alumnos = docentes = None
         try:
             datos_ahora = _cargar()
             script = datos_ahora["config"].get("webhook", "") if datos_ahora["config"].get("scriptVersion", 0) >= 2 else ""
@@ -357,6 +361,10 @@ def _importar_excel(enlace: str | None = None) -> dict:
                 alumnos = colegio_excel.leer_alumnos(contenido)
             except Exception:                         # la lista de alumnos es un extra: no tumba la lectura
                 alumnos = None
+            try:
+                docentes = colegio_excel.leer_docentes(contenido)
+            except Exception:
+                docentes = None
         except colegio_excel.ErrorExcel as e:
             filas, info = None, {"ok": False, "error": str(e), "cuando": ahora.strftime("%Y-%m-%d %H:%M")}
         with _candado:
@@ -368,6 +376,8 @@ def _importar_excel(enlace: str | None = None) -> dict:
                 datos["config"]["excelInfo"] = info
                 if alumnos:
                     datos["config"]["grados"] = alumnos
+                if docentes:
+                    datos["config"]["docentes"] = docentes
             else:
                 anterior = datos["config"].get("excelInfo") or {}
                 datos["config"]["excelInfo"] = {**anterior, "ok": False, "error": info["error"], "intento": info["cuando"]}
@@ -402,7 +412,7 @@ def _validar(d: dict, base: dict | None = None) -> tuple[dict | None, str | None
         return None, "Escribe un monto mayor que cero."
     concepto = " ".join(str(valor("concepto")).split())[:120]
     campos = {"tipo": tipo, "metodoPago": metodo, "monto": monto, "concepto": concepto,
-              "nOperacion": str(valor("nOperacion")).strip()[:40], "alumno": "", "grado": "", "meses": []}
+              "nOperacion": str(valor("nOperacion")).strip()[:40], "alumno": "", "grado": "", "meses": [], "docente": ""}
     if tipo == "ingreso":
         alumno = " ".join(str(valor("alumno")).split())[:80]
         grado = str(valor("grado"))[:40]
@@ -420,6 +430,14 @@ def _validar(d: dict, base: dict | None = None) -> tuple[dict | None, str | None
         categoria = str(valor("categoria"))
         if categoria not in CATEGORIAS["ingreso"]:
             categoria = "Matrículas" if meses == ["Matrícula"] else "Pensiones"
+    elif " ".join(str(valor("docente")).split()):
+        # Pago a un docente: va a su casilla de la planilla (hoja de gastos), no como gasto suelto
+        docente = " ".join(str(valor("docente")).split())[:60]
+        meses = [m for m in MESES_PLANILLA if m in (valor("meses", []) or [])]
+        if not meses:
+            return None, "Elige el mes que se le paga al docente."
+        campos.update(docente=docente, meses=meses, concepto=f"Planilla · {docente} · {', '.join(meses)}"[:120])
+        categoria = colegio_excel.CAT_PLANILLA
     else:
         if not concepto:
             return None, "Escribe en qué se gastó (por ejemplo: almuerzo, pago Jaime, luz)."
@@ -470,7 +488,7 @@ def caja_alumnos():
     datos = _cargar()
     if _usuario_activo(datos) is None and not session.get("cf_admin"):
         return jsonify(error="Ingresa tu PIN."), 401
-    return jsonify(grados=datos["config"].get("grados", []))
+    return jsonify(grados=datos["config"].get("grados", []), docentes=datos["config"].get("docentes", []))
 
 
 @bp.post("/caja/entrar")
