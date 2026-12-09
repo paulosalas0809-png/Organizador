@@ -361,20 +361,27 @@ def _importar_excel(enlace: str | None = None) -> dict:
             datos_ahora = _cargar()
             script = datos_ahora["config"].get("webhook", "") if datos_ahora["config"].get("scriptVersion", 0) >= 2 else ""
             contenido = _descargar_por_script(script) if script else colegio_excel.descargar(enlace)
+            try:
+                docentes = colegio_excel.leer_docentes(contenido)
+            except Exception:
+                docentes = None
             filas, info = colegio_excel.leer(contenido)
             info.update(ok=True, cuando=ahora.strftime("%Y-%m-%d %H:%M"))
             try:
                 alumnos = colegio_excel.leer_alumnos(contenido)
             except Exception:                         # la lista de alumnos es un extra: no tumba la lectura
                 alumnos = None
-            try:
-                docentes = colegio_excel.leer_docentes(contenido)
-            except Exception:
-                docentes = None
         except colegio_excel.ErrorExcel as e:
             filas, info = None, {"ok": False, "error": str(e), "cuando": ahora.strftime("%Y-%m-%d %H:%M")}
+        except Exception as e:                        # nunca dejar la lectura a medias sin avisar
+            print(f"[colegio] no se pudo leer el libro: {e!r}", flush=True)
+            filas, info = None, {"ok": False, "error": f"No se pudo leer el libro: {e}", "cuando": ahora.strftime("%Y-%m-%d %H:%M")}
+        if filas is None:
+            print(f"[colegio] lectura del libro fallida: {info.get('error')}", flush=True)
         with _candado:
             datos = _cargar()
+            if docentes:
+                datos["config"]["docentes"] = docentes
             if filas is not None:
                 # Con datos reales del colegio ya no deben sumarse los movimientos de ejemplo
                 datos["tx"] = [t for t in datos["tx"] if t.get("origen") != "excel" and not t.get("demo")] + filas
@@ -382,8 +389,6 @@ def _importar_excel(enlace: str | None = None) -> dict:
                 datos["config"]["excelInfo"] = info
                 if alumnos:
                     datos["config"]["grados"] = alumnos
-                if docentes:
-                    datos["config"]["docentes"] = docentes
             else:
                 anterior = datos["config"].get("excelInfo") or {}
                 datos["config"]["excelInfo"] = {**anterior, "ok": False, "error": info["error"], "intento": info["cuando"]}
@@ -497,7 +502,7 @@ def caja_alumnos():
     datos = _cargar()
     if _usuario_activo(datos) is None and not session.get("cf_admin"):
         return jsonify(error="Ingresa tu PIN."), 401
-    if not datos["config"].get("docentes") and _enlace_excel(datos) and not _leyendo.locked() \
+    if not datos["config"].get("docentes") and (_enlace_excel(datos) or datos["config"].get("webhook")) and not _leyendo.locked() \
             and time.time() - datos["config"].get("excelIntento", 0) > 60:
         # Falta la lista de egresos fijos: se lee el libro ahora mismo en segundo plano (sin esperar a Dirección)
         threading.Thread(target=_importar_excel, daemon=True).start()
