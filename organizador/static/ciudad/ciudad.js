@@ -7,6 +7,9 @@ let cdTab = leer("cd-tab", "ciudad");
 let cdFiltroH = leer("cd-filtro-h", "hoy");
 let cdEdif = null;
 let cdQuiz = {};
+let cdEditar = null;   // id del hábito que se está editando
+let cdAnimo = null;    // ánimo elegido en el diario antes de guardar
+let cdDiarioEditar = false;
 
 const CD_LETRAS = ["L", "M", "M", "J", "V", "S", "D"];
 const CD_DIAS = ["lun", "mar", "mie", "jue", "vie", "sab", "dom"];
@@ -50,6 +53,11 @@ function celebrar(res) {
   if (res.edificio) fiesta(`🏗️ ${res.edificio.nombre} · nivel ${res.edificio.nivel}`, "Un edificio de tu ciudad creció.");
   if (res.nivel_nuevo) fiesta(`⭐ ¡Nivel ${res.nivel_nuevo}!`, "Sigue así: tu ciudad se agranda.");
   (res.logros || []).forEach((l) => fiesta(`${l.icono} ${l.nombre}`, `Logro desbloqueado · +${l.monedas} monedas`));
+  if (res.hito) fiesta(`🔥 ${res.hito.titulo}`, `${res.hito.mensaje} +${res.hito.monedas} monedas`);
+  if (res.tema_completo) fiesta(`📘 ${res.tema_completo}`, "¡Hiciste las 5 misiones de la semana!");
+  if (res.estatua) fiesta(`🗽 ${res.estatua}`, "Nueva estatua para tu colección.");
+  if (res.regalo) fiesta(`${res.regalo.icono} ${res.regalo.nombre}`, "Regalo del adviento: ya está en tu ciudad.");
+  if (res.bienvenida) fiesta("👋 ¡Qué bueno verte!", `Volviste después de ${res.bienvenida} días · +20 monedas`);
 }
 
 const colaFiesta = [];
@@ -240,6 +248,61 @@ function dibujarEdificio(cat, nivel, noche) {
   return s + "</g>";
 }
 
+function dibujarAyuntamiento(nivel, noche) {
+  const x = 3.7, y = 3.7, w = 1.6, d = 1.6;
+  const piedra = { izq: "#efe3cc", der: "#d8c7a6", top: "#f8f1e3" };
+  const techo = ["#c2410c", "#9a3412"];
+  const luz = noche ? "#fde68a" : "#9cc3e6";
+  const pisos = Math.min(4, 1 + Math.floor(nivel / 3));
+  const h = 12 + pisos * 13;
+  let s = `<g class="cd-lote${cdEdif === "ayuntamiento" ? " sel" : ""}" data-cat="ayuntamiento" role="button" tabindex="0" aria-label="Ayuntamiento">`;
+  s += `<polygon points="${P(iso(x - 0.1, y - 0.1), iso(x + w + 0.1, y - 0.1), iso(x + w + 0.1, y + d + 0.1), iso(x - 0.1, y + d + 0.1))}" fill="#d6ccb9"/>`;
+  s += prisma(x, y, w, d, h, 0, piedra) + ventanas(x, y, w, d, 0, pisos, luz);
+  // escalinata y columnas
+  s += prisma(x + 0.45, y + d - 0.05, 0.7, 0.3, 4, 0, { izq: "#e7dcc6", der: "#cdbd9c", top: "#f5eee0" });
+  const cols = nivel >= 2 ? 6 : 4;
+  for (let i = 1; i < cols; i++) {
+    const [a1, b1] = iso(x + (i / cols) * w, y + d, 0), [, b2] = iso(x + (i / cols) * w, y + d, Math.min(h, 24));
+    s += `<line x1="${a1}" y1="${b1}" x2="${a1}" y2="${b2}" stroke="#fff" stroke-width="2.6" opacity=".95"/>`;
+  }
+  s += piramide(x, y, w, d, h, 14, techo);
+  let tope = h + 14;
+  if (nivel >= 3) {
+    // torre del reloj central que crece con el nivel
+    const tx = x + 0.55, ty = y + 0.55, tw = 0.5, alto = 10 + 4 * Math.min(nivel, 9);
+    s += prisma(tx, ty, tw, tw, alto, h, piedra);
+    const [rx, ry] = iso(tx + tw / 2, ty + tw, h + alto - 7);
+    s += `<ellipse cx="${rx}" cy="${ry}" rx="4.6" ry="4.4" fill="#fff" stroke="#9a3412" stroke-width="1.2"/><path d="M${rx} ${ry}v-3M${rx} ${ry}l2.2 1" stroke="#1f2937" stroke-width="1" stroke-linecap="round"/>`;
+    if (nivel >= 6) {
+      const [cx, cy] = iso(tx + tw / 2, ty + tw / 2, h + alto);
+      s += `<ellipse cx="${cx}" cy="${cy}" rx="9" ry="4.5" fill="#b45309"/><path d="M${cx - 9} ${cy}a9 10 0 0 1 18 0z" fill="${nivel >= 10 ? "#f59e0b" : "#c2410c"}"/>`;
+      tope = h + alto + 10;
+    } else {
+      s += piramide(tx, ty, tw, tw, h + alto, 10, techo);
+      tope = h + alto + 10;
+    }
+  }
+  const [ax, ay] = iso(x + w / 2, y + d / 2, tope);
+  if (nivel >= 8) s += `<line x1="${ax}" y1="${ay}" x2="${ax}" y2="${ay - 14}" stroke="#475569" stroke-width="1.3"/><path d="M${ax} ${ay - 14}h11l-3 3 3 3h-11z" fill="#dc2626"/><path d="M${ax} ${ay - 11}h11" stroke="#fff" stroke-width="1.4"/>`;
+  if ((juego.decor || {}).estrella) s += `<circle cx="${ax}" cy="${ay - 22}" r="12" fill="#fde68a" opacity="${noche ? ".55" : ".3"}"/><text x="${ax}" y="${ay - 17}" text-anchor="middle" font-size="15">⭐</text>`;
+  const [cx, cy] = iso(x + w / 2, y + d / 2);
+  s += `<g class="cd-letrero"><rect x="${cx - 19}" y="${cy + 10}" width="38" height="16" rx="8" fill="rgba(255,255,255,.95)" stroke="rgba(11,34,51,.12)"/>` +
+    `<text x="${cx - 7}" y="${cy + 22}" text-anchor="middle" font-size="10">🏛️</text>` +
+    `<text x="${cx + 8}" y="${cy + 22}" text-anchor="middle" font-size="10" font-weight="700" fill="#0b2233">${nivel}</text></g>`;
+  return s + "</g>";
+}
+
+function pino(x, y, noche) {
+  const [bx, by] = iso(x, y);
+  let s = `<ellipse cx="${bx}" cy="${by}" rx="8" ry="3.5" fill="rgba(0,0,0,.14)"/><rect x="${bx - 1.8}" y="${by - 7}" width="3.6" height="7" fill="#7c4a24"/>`;
+  [[26, 9], [19, 7.5], [12, 6]].forEach(([alto, ancho], i) => {
+    s += `<polygon points="${bx - ancho - 2},${by - 5 - i * 7} ${bx + ancho + 2},${by - 5 - i * 7} ${bx},${by - alto - 4}" fill="${i % 2 ? "#15803d" : "#166534"}"/>`;
+  });
+  const luces = ["#f87171", "#facc15", "#60a5fa", "#f472b6", "#fde68a"];
+  for (let i = 0; i < 7; i++) s += `<circle cx="${bx - 7 + (i * 5) % 14}" cy="${by - 8 - (i * 3.3)}" r="1.4" fill="${luces[i % 5]}"${noche ? ` opacity=".95"` : ""}/>`;
+  return s + `<text x="${bx}" y="${by - 27}" text-anchor="middle" font-size="9">⭐</text>`;
+}
+
 function svgCiudad() {
   const noche = juego.hora >= 19 || juego.hora < 6;
   let s = `<svg class="cd-svg" viewBox="0 14 456 346" role="img" aria-label="Tu ciudad: los edificios crecen con tu XP">`;
@@ -260,6 +323,7 @@ function svgCiudad() {
     const L = LOTES[b.cat];
     objetos.push([L.x + L.y + L.w + L.d, dibujarEdificio(b.cat, b.nivel, noche)]);
   }
+  objetos.push([3.7 + 3.7 + 1.6 + 1.6, dibujarAyuntamiento(juego.ayuntamiento ? juego.ayuntamiento.nivel : 1, noche)]);
   const deco = juego.decor || {};
   const arboles = Math.min(SLOTS.arbol.length, 2 + (deco.arbol || 0));
   SLOTS.arbol.slice(0, arboles).forEach(([x, y]) => objetos.push([x + y, arbol(x, y)]));
@@ -276,12 +340,23 @@ function svgCiudad() {
     objetos.push([x + y, prisma(x - 0.25, y - 0.08, 0.5, 0.16, 4, 0, { izq: "#a16207", der: "#854d0e", top: "#ca8a04" })]);
   });
   if (deco.fuente) {
-    const [px, py] = iso(4.5, 4.5);
-    objetos.push([9, `<ellipse cx="${px}" cy="${py}" rx="22" ry="11" fill="#cbd5e1" stroke="#94a3b8"/><ellipse cx="${px}" cy="${py - 1}" rx="17" ry="8" fill="#60a5fa"/>` +
-      `<rect x="${px - 2}" y="${py - 14}" width="4" height="13" fill="#cbd5e1"/><path d="M${px} ${py - 14}q-7 -6 -10 4M${px} ${py - 14}q7 -6 10 4" stroke="#93c5fd" stroke-width="2" fill="none"/>`]);
+    const [px, py] = iso(5.65, 5.65);
+    objetos.push([11.3, `<ellipse cx="${px}" cy="${py}" rx="17" ry="8.5" fill="#cbd5e1" stroke="#94a3b8"/><ellipse cx="${px}" cy="${py - 1}" rx="13" ry="6" fill="#60a5fa"/>` +
+      `<rect x="${px - 2}" y="${py - 12}" width="4" height="11" fill="#cbd5e1"/><path d="M${px} ${py - 12}q-6 -5 -8 3M${px} ${py - 12}q6 -5 8 3" stroke="#93c5fd" stroke-width="2" fill="none"/>`]);
+  }
+  if (deco.pino) objetos.push([3.3 + 5.7, pino(3.3, 5.7, noche)]);
+  if (deco.chocolatada) {
+    const x = 5.7, y = 3.3, [px, py] = iso(x, y);
+    objetos.push([x + y, prisma(x - 0.3, y - 0.2, 0.6, 0.4, 9, 0, { izq: "#92400e", der: "#78350f", top: "#b45309" }) +
+      toldo(x - 0.3, y - 0.2, 0.6, 0.4, 16, "#dc2626", "#fff") + `<text x="${px}" y="${py - 14}" text-anchor="middle" font-size="11">☕</text>`]);
+  }
+  if (deco.nacimiento) {
+    const x = 2.55, y = 3.5, [px, py] = iso(x, y);
+    objetos.push([x + y, prisma(x - 0.3, y - 0.25, 0.6, 0.5, 9, 0, { izq: "#a16207", der: "#854d0e", top: "#ca8a04" }) +
+      piramide(x - 0.3, y - 0.25, 0.6, 0.5, 9, 8, ["#78350f", "#5b2a0c"]) + `<text x="${px}" y="${py - 20}" text-anchor="middle" font-size="10">🌟</text>`]);
   }
   if (deco.estatua) {
-    const x = 3.6, y = 3.6;
+    const x = 3.3, y = 3.3;
     objetos.push([x + y, prisma(x - 0.2, y - 0.2, 0.4, 0.4, 8, 0, { izq: "#cbd5e1", der: "#94a3b8", top: "#e2e8f0" }) +
       `<text x="${iso(x, y)[0]}" y="${iso(x, y)[1] - 9}" text-anchor="middle" font-size="16">🗿</text>`]);
   }
@@ -299,6 +374,11 @@ function vistaMapa() {
   const noche = juego.hora >= 19 || juego.hora < 6;
   const sel = cdEdif && juego.edificios.find((b) => b.cat === cdEdif);
   let detalle = "";
+  if (cdEdif === "ayuntamiento" && juego.ayuntamiento) {
+    const a = juego.ayuntamiento;
+    detalle = `<div class="cd-detalle"><strong>🏛️ Ayuntamiento · nivel ${a.nivel}</strong>
+      <span>El corazón de tu ciudad: crece con tu nivel general (todo lo que haces suma). ${a.siguiente ? `Sube al nivel ${a.nivel + 1} cuando llegues al nivel ${a.siguiente}.` : "¡Nivel máximo!"}</span></div>`;
+  }
   if (sel) {
     const falta = sel.hasta ? sel.hasta - sel.xp : 0;
     detalle = `<div class="cd-detalle"><strong>${sel.icono} ${esc(sel.edificio)} · nivel ${sel.nivel}</strong>
@@ -312,9 +392,61 @@ function vistaMapa() {
       <span class="cd-barra fina"><i style="width:${pct}%"></i></span></span></button>`;
   }).join("");
   return `<div class="card cd-mapa${noche ? " noche" : ""}">${svgCiudad()}
-      <div class="cd-ori">${ORI}<p>${esc(juego.mascota)}</p></div>${detalle}</div>
+      <div class="cd-ori">${ORI}<p><b class="cd-ori-nombre">${esc(juego.mascota_nombre || "Ori")}</b>${esc(juego.mascota)}
+        <button class="cd-ori-edit" data-acc="nombre-ori" title="Cambiar el nombre de tu compañero" aria-label="Cambiar el nombre de tu compañero">✏️</button></p></div>${detalle}</div>
+    ${tarjetaTemaMini()}
+    ${tarjetaDiario()}
+    ${tarjetaAdviento()}
     <div class="cd-edificios">${edificios}</div>
     <p class="cd-nota">Cada hábito, misión, tarea completada o bloque de estudio da XP a su categoría y hace crecer su edificio. Con las monedas decoras la ciudad en la tienda.</p>`;
+}
+
+function tarjetaTemaMini() {
+  const t = juego.tema;
+  if (!t) return "";
+  const pct = Math.round(100 * t.hechas / t.misiones.length);
+  return `<button class="card cd-tema-mini" data-acc="ir" data-t="misiones">
+    <span class="cd-tema-ico">${t.icono}</span>
+    <span class="cd-tema-txt"><small>Semana temática</small><strong>${esc(t.nombre)}</strong>
+      <span class="cd-barra fina"><i style="width:${pct}%"></i></span>
+      <small>${t.completa ? `¡Completa! Ganaste la ${esc(t.estatua)}` : `${t.hechas} de ${t.misiones.length} misiones · premio: ${esc(t.estatua)}`}</small></span>
+    <span class="cd-tema-ir">›</span></button>`;
+}
+
+function tarjetaDiario() {
+  const hoy = juego.diario_hoy;
+  const nombre = esc(juego.mascota_nombre || "Ori");
+  if (hoy && !cdDiarioEditar) {
+    return `<div class="card cd-diario hecho"><span class="cd-diario-cara">${juego.animos[hoy.animo]}</span>
+      <div><small>Tu diario de hoy</small><p>${hoy.texto ? esc(hoy.texto) : "Sin nota. ¡Igual cuenta!"}</p></div>
+      <button class="chip" data-acc="diario-editar">Editar</button></div>`;
+  }
+  const caras = Object.entries(juego.animos).map(([n, c]) =>
+    `<button type="button" class="cd-cara${String(cdAnimo || (hoy && hoy.animo)) === n ? " on" : ""}" data-acc="animo" data-n="${n}" aria-label="Ánimo ${n} de 5">${c}</button>`).join("");
+  return `<form class="card cd-diario" data-form="diario">
+    <div class="cd-diario-cab"><strong>¿Cómo te fue hoy?</strong><small>${nombre} lo guarda solo para ti · +6 XP la primera vez del día</small></div>
+    <div class="cd-caras" role="group" aria-label="Tu ánimo">${caras}</div>
+    <textarea name="texto" maxlength="500" rows="2" placeholder="Una frase sobre tu día (opcional)">${hoy ? esc(hoy.texto) : ""}</textarea>
+    <div class="cd-diario-pie"><button class="btn chico" type="submit">Guardar</button>${hoy ? `<button class="chip" type="button" data-acc="diario-cancelar">Cancelar</button>` : ""}</div>
+  </form>`;
+}
+
+function tarjetaAdviento() {
+  const a = juego.adviento;
+  if (!a) return "";
+  const celdas = [];
+  for (let n = 1; n <= 24; n++) {
+    const abierta = a.abiertas.includes(n), esp = a.especiales[n];
+    const puede = !abierta && n <= a.hoy;
+    celdas.push(`<button class="cd-ventana${abierta ? " abierta" : puede ? " lista" : ""}${esp ? " especial" : ""}" data-acc="adviento" data-n="${n}"
+      ${puede ? "" : "disabled"} title="${esp ? esc(esp.nombre) : "Ventana " + n}" aria-label="Ventana ${n}${abierta ? ", abierta" : ""}">
+      ${abierta ? (esp ? esp.icono : "✓") : `<b>${n}</b>${esp ? `<i>${esp.icono}</i>` : ""}`}</button>`);
+  }
+  const pendientes = Array.from({ length: Math.min(24, a.hoy) }, (_, i) => i + 1).filter((n) => !a.abiertas.includes(n)).length;
+  return `<div class="card cd-adviento"><div class="card-head"><h2>🎄 Calendario de adviento</h2>
+      <span class="sub">${a.abiertas.length}/24 · ${pendientes ? `${pendientes} por abrir` : "al día"}</span></div>
+    <p class="cd-adv-txt">Abre una ventana cada día de diciembre: +10 monedas. Las ventanas 6, 12, 18 y 24 traen adornos para tu ciudad.</p>
+    <div class="cd-ventanas">${celdas.join("")}</div></div>`;
 }
 
 // ---------------------------------------------------------------- hábitos
@@ -333,18 +465,20 @@ function tarjetaHabito(h) {
   const semana = h.semana.map((d, i) => `<i class="d-${d.estado}" title="${d.fecha}">${CD_LETRAS[(new Date(d.fecha + "T12:00").getDay() + 6) % 7]}</i>`).join("");
   const ayer = h.semana[5];
   const puedeAyer = !h.hecho_ayer && !h.archivado && (ayer.estado === "fallo" || (h.frecuencia.tipo === "semana" && ayer.estado === "libre"));
-  const semanal = h.frecuencia.tipo === "semana" ? ` · ${h.semana_hechos}/${h.frecuencia.veces} esta semana` : "";
+  const semanal = h.frecuencia.tipo === "semana" ? ` · ${h.semana_hechos}/${h.semana_pide ?? h.frecuencia.veces} esta semana` : "";
   return `<div class="card cd-h${hecho ? " hecho" : ""}${h.archivado ? " archivado" : ""}">
     <button class="cd-check ${hecho || ""}" data-acc="marcar" data-id="${h.id}" title="${hecho ? "Desmarcar" : "Marcar como hecho"}" aria-label="${hecho ? "Desmarcar" : "Marcar"} ${esc(h.nombre)}"${h.archivado ? " disabled" : ""}>${hecho ? ico("check") : ""}</button>
     <div class="cd-h-cuerpo">
       <div class="cd-h-tit"><strong>${esc(h.nombre)}</strong>${h.racha > 0 ? `<span class="cd-racha">🔥 ${h.racha}</span>` : ""}${hecho === "minimo" ? `<span class="cd-tag">mínimo</span>` : ""}</div>
       <div class="cd-h-meta">${c.icono} ${esc(c.corto)} · +${h.xp} XP · +${h.monedas} 🪙 · ${esc(h.frecuencia_txt)}${semanal}</div>
       ${h.cuando ? `<div class="cd-h-cuando">⏰ ${esc(h.cuando)}</div>` : ""}
+      ${h.descanso_hoy ? `<div class="cd-aviso descanso">😴 Hoy es tu día de descanso: esta racha no se rompe.</div>` : ""}
       ${h.racha_salvable && !hecho ? `<div class="cd-aviso">🛡️ Márcalo hoy y un escudo salva tu racha de ${h.racha_salvable}.</div>` : ""}
       <div class="cd-h-acc">
         ${!hecho && h.minimo && !h.archivado ? `<button class="chip" data-acc="minimo" data-id="${h.id}">Solo el mínimo: ${esc(h.minimo)}</button>` : ""}
         ${puedeAyer ? `<button class="chip" data-acc="ayer" data-id="${h.id}">Lo hice ayer</button>` : ""}
         <details class="cd-mas"><summary class="chip" aria-label="Más opciones">···</summary><div>
+          ${h.archivado ? "" : `<button class="chip" data-acc="editar" data-id="${h.id}">Editar</button>`}
           <button class="chip" data-acc="archivar" data-id="${h.id}">${h.archivado ? "Reactivar" : "Archivar"}</button>
           <button class="chip peligro" data-acc="borrar-h" data-id="${h.id}">Borrar</button></div></details>
       </div>
@@ -361,7 +495,10 @@ function vistaHabitos() {
   const lista = juego.habitos.filter((h) => cdFiltroH === "archivados" ? h.archivado
     : !h.archivado && (cdFiltroH === "todos" || h.toca_hoy || h.hecho_hoy));
   const hechos = activos.filter((h) => h.hecho_hoy).length, tocan = activos.filter((h) => h.toca_hoy || h.hecho_hoy).length;
-  const dias = CD_DIAS.map((d, i) => `<label class="cd-dia"><input type="checkbox" name="dias" value="${d}"><span>${CD_LETRAS[i]}</span></label>`).join("");
+  const ed = cdEditar && juego.habitos.find((x) => x.id === cdEditar);
+  const fr = ed ? ed.frecuencia : { tipo: "diario" };
+  const dias = CD_DIAS.map((d, i) => `<label class="cd-dia"><input type="checkbox" name="dias" value="${d}"${fr.tipo === "dias" && fr.dias.includes(i) ? " checked" : ""}><span>${CD_LETRAS[i]}</span></label>`).join("");
+  const opt = (v, t) => `<option value="${v}"${fr.tipo === v ? " selected" : ""}>${t}</option>`;
   let vacio = "";
   if (!lista.length) {
     vacio = cdFiltroH === "archivados" ? `<p class="vacio">No tienes hábitos archivados.</p>`
@@ -375,22 +512,54 @@ function vistaHabitos() {
         <button class="chip${cdFiltroH === "archivados" ? " on" : ""}" data-acc="filtro-h" data-f="archivados">Archivados</button>
       </div>
     </div>
-    <details class="card cd-form"${activos.length ? "" : " open"}><summary>${ico("mas")}Nuevo hábito</summary>
+    ${tarjetaDescansos()}
+    <details class="card cd-form${ed ? " editando" : ""}"${activos.length && !ed ? "" : " open"}><summary>${ico(ed ? "check" : "mas")}${ed ? `Editar «${esc(ed.nombre)}»` : "Nuevo hábito"}</summary>
       <form data-form="habito">
-        <label>Nombre<input type="text" name="nombre" maxlength="80" placeholder="Ej.: Estudiar 25 minutos" required></label>
+        ${ed ? `<input type="hidden" name="id" value="${ed.id}">` : ""}
+        <label>Nombre<input type="text" name="nombre" maxlength="80" placeholder="Ej.: Estudiar 25 minutos" required value="${ed ? esc(ed.nombre) : ""}"></label>
         <div class="cd-fila">
-          <label>Categoría<select name="categoria">${selectCategorias("aprendizaje")}</select></label>
-          <label>Dificultad<select name="dificultad">${selectDificultad("media")}</select></label>
+          <label>Categoría<select name="categoria">${selectCategorias(ed ? ed.categoria : "aprendizaje")}</select></label>
+          <label>Dificultad<select name="dificultad">${selectDificultad(ed ? ed.dificultad : "media")}</select></label>
         </div>
-        <label>¿Cada cuánto?<select name="tipo"><option value="diario">Cada día</option><option value="dias">Algunos días</option><option value="semana">Unas veces por semana</option></select></label>
-        <div class="cd-dias" data-ver="dias" hidden>${dias}</div>
-        <label data-ver="semana" hidden>Veces por semana<input type="number" name="veces" min="1" max="6" value="3"></label>
-        <label>¿Cuándo lo harás? <small>Un momento concreto ayuda mucho a cumplirlo</small><input type="text" name="cuando" maxlength="120" placeholder="Después de almorzar · 7:00 pm"></label>
-        <label>Versión mínima para días difíciles <small>Cuenta para la racha con la mitad del premio</small><input type="text" name="minimo" maxlength="80" placeholder="Solo 5 minutos"></label>
-        <button class="btn" type="submit">${ico("mas")}Crear hábito</button>
+        <label>¿Cada cuánto?<select name="tipo">${opt("diario", "Cada día")}${opt("dias", "Algunos días")}${opt("semana", "Unas veces por semana")}</select></label>
+        <div class="cd-dias" data-ver="dias"${fr.tipo === "dias" ? "" : " hidden"}>${dias}</div>
+        <label data-ver="semana"${fr.tipo === "semana" ? "" : " hidden"}>Veces por semana<input type="number" name="veces" min="1" max="6" value="${fr.veces || 3}"></label>
+        <label>¿Cuándo lo harás? <small>Un momento concreto ayuda mucho a cumplirlo</small><input type="text" name="cuando" maxlength="120" placeholder="Después de almorzar · 7:00 pm" value="${ed ? esc(ed.cuando) : ""}"></label>
+        <label>Versión mínima para días difíciles <small>Cuenta para la racha con la mitad del premio</small><input type="text" name="minimo" maxlength="80" placeholder="Solo 5 minutos" value="${ed ? esc(ed.minimo) : ""}"></label>
+        <div class="cd-form-pie"><button class="btn" type="submit">${ico(ed ? "check" : "mas")}${ed ? "Guardar cambios" : "Crear hábito"}</button>
+          ${ed ? `<button class="chip" type="button" data-acc="cancelar-ed">Cancelar</button>` : ""}</div>
       </form>
     </details>
+    ${ed ? "" : tarjetaIdeas(activos.length)}
     <div class="cd-lista">${lista.map(tarjetaHabito).join("")}${vacio}</div>`;
+}
+
+function tarjetaDescansos() {
+  const prox = juego.descansos || [];
+  const hoyIso = juego.hoy;
+  const manana = new Date(hoyIso + "T12:00"); manana.setDate(manana.getDate() + 1);
+  const mIso = manana.toISOString().slice(0, 10);
+  const chips = prox.map((f) => `<span class="cd-desc-chip">😴 ${f === hoyIso ? "Hoy" : f === mIso ? "Mañana" : esc(fechaCorta(f))}
+    <button data-acc="quitar-desc" data-f="${f}" aria-label="Quitar descanso" title="Quitar">×</button></span>`).join("");
+  return `<div class="card cd-descansos"><div class="cd-desc-txt"><strong>😴 ¿Un día que no podrás?</strong>
+      <small>Avísalo antes y ese día no se rompe ninguna racha. Máximo ${juego.max_descansos} por semana.</small></div>
+    <div class="cd-desc-acc">${prox.includes(hoyIso) ? "" : `<button class="chip" data-acc="descanso" data-f="hoy">Hoy</button>`}
+      ${prox.includes(mIso) ? "" : `<button class="chip" data-acc="descanso" data-f="${mIso}">Mañana</button>`}
+      <input type="date" class="cd-desc-fecha" min="${hoyIso}" aria-label="Otro día de descanso"><button class="chip" data-acc="descanso-fecha">Avisar</button></div>
+    ${chips ? `<div class="cd-desc-lista">${chips}</div>` : ""}</div>`;
+}
+
+function tarjetaIdeas(hayHabitos) {
+  const ideas = (juego.ideas || []).map((x, i) => ({ ...x, i })).filter((x) => !x.ya);
+  if (!ideas.length) return "";
+  const grupos = Object.keys(juego.categorias).map((k) => {
+    const lista = ideas.filter((x) => x.categoria === k);
+    if (!lista.length) return "";
+    return `<div class="cd-ideas-grupo"><small>${juego.categorias[k].icono} ${esc(juego.categorias[k].corto)}</small>
+      ${lista.map((x) => `<button class="cd-idea" data-acc="idea" data-i="${x.i}"><strong>${esc(x.nombre)}</strong><small>⏰ ${esc(x.cuando)} · mínimo: ${esc(x.minimo)}</small><span>+</span></button>`).join("")}</div>`;
+  }).join("");
+  return `<details class="card cd-form cd-ideas"${hayHabitos ? "" : " open"}><summary>💡 Ideas para empezar <small>agrega con un toque</small></summary>
+    <div class="cd-ideas-cuerpo">${grupos}</div></details>`;
 }
 
 // ---------------------------------------------------------------- misiones
@@ -400,7 +569,7 @@ function tarjetaMision(m) {
   const hecha = m.hecha;
   return `<div class="card cd-m${hecha ? " hecha" : ""}">
     <div class="cd-m-cab"><span class="cd-m-ico">${c.icono}</span><small>${esc(c.corto)} · ${juego.dificultades[m.dificultad].nombre}${m.fecha ? ` · para el ${esc(fechaCorta(m.fecha))}` : ""}</small>
-      ${!m.sugerida ? `<button class="icon-btn cd-x" data-acc="borrar-m" data-id="${m.id}" title="Borrar misión" aria-label="Borrar misión">${ico("x")}</button>` : ""}</div>
+      ${!m.sugerida && !m.tema ? `<button class="icon-btn cd-x" data-acc="borrar-m" data-id="${m.id}" title="Borrar misión" aria-label="Borrar misión">${ico("x")}</button>` : ""}</div>
     <strong>${esc(m.titulo)}</strong>
     ${m.descripcion ? `<p>${esc(m.descripcion)}</p>` : ""}
     <div class="cd-m-pie"><span class="cd-tag">+${m.xp} XP</span><span class="cd-tag">+${m.monedas} 🪙</span>
@@ -415,7 +584,17 @@ function fechaCorta(f) {
 
 function vistaMisiones() {
   const pend = juego.misiones.propias.filter((m) => !m.hecha), hechas = juego.misiones.propias.filter((m) => m.hecha);
-  return `<h2 class="cd-h2">Misiones del día <small>cambian cada día</small></h2>
+  const t = juego.tema;
+  const pct = t ? Math.round(100 * t.hechas / t.misiones.length) : 0;
+  const tema = t ? `<div class="card cd-tema${t.completa ? " completa" : ""}">
+      <div class="cd-tema-cab"><span class="cd-tema-ico">${t.icono}</span><div><small>Semana temática · ${t.quedan_dias ? `quedan ${t.quedan_dias} día${t.quedan_dias === 1 ? "" : "s"}` : "último día"}</small>
+        <h2>${esc(t.nombre)}</h2><p>${esc(t.completa ? t.cierre : t.intro)}</p></div></div>
+      <div class="cd-tema-prog"><span class="cd-barra"><i style="width:${pct}%"></i></span><b>${t.hechas}/${t.misiones.length}</b></div>
+      <div class="cd-tema-premio">🗽 Premio: <b>${esc(t.estatua)}</b> + 60 🪙 ${t.completa ? "· ¡ganado!" : "si haces las 5 antes del domingo"}</div>
+    </div>
+    <div class="cd-misiones">${t.misiones.map(tarjetaMision).join("")}</div>` : "";
+  return `${tema}
+    <h2 class="cd-h2">Misiones del día <small>cambian cada día</small></h2>
     <div class="cd-misiones">${juego.misiones.sugeridas.map(tarjetaMision).join("")}</div>
     <h2 class="cd-h2">Tus misiones <small>retos de una sola vez</small></h2>
     <details class="card cd-form"><summary>${ico("mas")}Nueva misión</summary>
@@ -460,6 +639,11 @@ function vistaLogros() {
     <div class="card"><div class="card-head"><h2>Tus últimas 12 semanas</h2><span class="sub">XP por día</span></div>
       <div class="cd-calor">${celdas}</div>
       <div class="cd-leyenda">Menos <i class="c0"></i><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i> Más</div></div>
+    <h2 class="cd-h2">Colección de estatuas <small>${(juego.estatuas || []).length} ganadas</small></h2>
+    ${(juego.estatuas || []).length ? `<div class="cd-estatuas">${juego.estatuas.map((e) => `<div class="card cd-estatua"><span>${e.icono}</span><strong>${esc(e.nombre)}</strong><small>${esc(e.motivo)} · ${esc(fechaCorta(e.fecha))}</small></div>`).join("")}</div>`
+      : `<p class="vacio">Se ganan completando la semana temática, con rachas de 30, 100 y 365 días, y en el adviento.</p>`}
+    ${(juego.diario || []).length ? `<div class="card"><div class="card-head"><h2>Tu ánimo estos días</h2><span class="sub">del diario</span></div>
+      <div class="cd-animos">${juego.diario.slice(0, 14).reverse().map((x) => `<span title="${esc(x.fecha)}${x.texto ? ": " + esc(x.texto) : ""}"><b>${x.icono}</b><small>${esc(fechaCorta(x.fecha).split(" ")[0])}</small></span>`).join("")}</div></div>` : ""}
     <h2 class="cd-h2">Logros <small>${juego.logros.filter((l) => l.fecha).length} de ${juego.logros.length}</small></h2>
     <div class="cd-logros">${logros}</div>
     ${hist ? `<div class="card"><div class="card-head"><h2>Lo último que ganaste</h2></div><ul class="cd-hist">${hist}</ul></div>` : ""}`;
@@ -539,6 +723,12 @@ $("#cd-cuerpo").addEventListener("click", async (e) => {
   const ruta = (x) => `/api/juego/habitos/${encodeURIComponent(x)}`;
   if (acc === "edif") { cdEdif = cdEdif === b.dataset.cat ? null : b.dataset.cat; pintarCiudad(); return; }
   if (acc === "filtro-h") { cdFiltroH = b.dataset.f; guardar("cd-filtro-h", cdFiltroH); pintarCiudad(); return; }
+  if (acc === "ir") { cdTab = b.dataset.t; guardar("cd-tab", cdTab); pintarCiudad(); window.scrollTo({ top: 0 }); return; }
+  if (acc === "editar") { cdEditar = id; pintarCiudad(); const f = $(".cd-form.editando"); if (f) f.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (acc === "cancelar-ed") { cdEditar = null; pintarCiudad(); return; }
+  if (acc === "animo") { cdAnimo = b.dataset.n; $$(".cd-cara").forEach((x) => x.classList.toggle("on", x === b)); return; }
+  if (acc === "diario-editar") { cdDiarioEditar = true; cdAnimo = null; pintarCiudad(); return; }
+  if (acc === "diario-cancelar") { cdDiarioEditar = false; cdAnimo = null; pintarCiudad(); return; }
   b.disabled = true;
   if (acc === "marcar") {
     const r = await accionJuego(ruta(id) + "/marcar", h.hecho_hoy ? { deshacer: true } : { modo: "completo" });
@@ -567,6 +757,25 @@ $("#cd-cuerpo").addEventListener("click", async (e) => {
     await accionJuego(`/api/juego/recompensas/${encodeURIComponent(id)}`, undefined, "DELETE");
   } else if (acc === "pildora") {
     await accionJuego("/api/juego/pildora", {});
+  } else if (acc === "descanso" || acc === "descanso-fecha") {
+    const fecha = acc === "descanso" ? b.dataset.f : ($(".cd-desc-fecha") || {}).value;
+    if (!fecha) { toast("Elige la fecha"); b.disabled = false; return; }
+    const r = await accionJuego("/api/juego/descanso", { fecha });
+    if (r && r.mensaje) toast(r.mensaje);
+  } else if (acc === "quitar-desc") {
+    const r = await accionJuego("/api/juego/descanso", { fecha: b.dataset.f, quitar: true });
+    if (r && r.mensaje) toast(r.mensaje);
+  } else if (acc === "idea") {
+    const x = juego.ideas[Number(b.dataset.i)];
+    const r = await accionJuego("/api/juego/habitos", { nombre: x.nombre, categoria: x.categoria, dificultad: x.dificultad, cuando: x.cuando, minimo: x.minimo });
+    if (r) { toast(`Agregaste «${x.nombre}»`); cdFiltroH = "todos"; guardar("cd-filtro-h", cdFiltroH); pintarCiudad(); }
+  } else if (acc === "adviento") {
+    const r = await accionJuego("/api/juego/adviento", { dia: Number(b.dataset.n) });
+    if (r && r.mensaje && !r.regalo) fiesta(`🎄 Ventana ${b.dataset.n}`, r.mensaje.replace(/^Ventana \d+: /, ""));
+  } else if (acc === "nombre-ori") {
+    const nombre = prompt("¿Cómo quieres llamar a tu compañero?", juego.mascota_nombre || "Ori");
+    if (nombre && nombre.trim()) { const r = await accionJuego("/api/juego/ajustes", { mascota: nombre.trim() }); if (r && r.mensaje) toast(r.mensaje); }
+    else b.disabled = false;
   }
 });
 
@@ -591,17 +800,25 @@ $("#cd-cuerpo").addEventListener("submit", async (e) => {
       if (!dias.length) { toast("Elige al menos un día"); boton.disabled = false; return; }
       frecuencia = dias.join(",");
     } else if (fd.get("tipo") === "semana") frecuencia = `semana:${fd.get("veces") || 3}`;
+    const editando = fd.get("id");
     const r = await accionJuego("/api/juego/habitos", {
+      ...(editando ? { id: editando } : {}),
       nombre: fd.get("nombre"), categoria: fd.get("categoria"), dificultad: fd.get("dificultad"),
       frecuencia, cuando: fd.get("cuando"), minimo: fd.get("minimo"),
     });
-    if (r) { toast("Hábito creado"); cdFiltroH = "todos"; guardar("cd-filtro-h", cdFiltroH); pintarCiudad(); }
+    if (r && editando) { toast("Cambios guardados"); cdEditar = null; pintarCiudad(); }
+    else if (r) { toast("Hábito creado"); cdFiltroH = "todos"; guardar("cd-filtro-h", cdFiltroH); pintarCiudad(); }
   } else if (tipo === "mision") {
     const r = await accionJuego("/api/juego/misiones", { titulo: fd.get("titulo"), categoria: fd.get("categoria"), dificultad: fd.get("dificultad"), fecha: fd.get("fecha") });
     if (r) toast("Misión creada");
   } else if (tipo === "recompensa") {
     const r = await accionJuego("/api/juego/recompensas", { nombre: fd.get("nombre"), costo: Number(fd.get("costo")) });
     if (r) toast("Recompensa agregada a la tienda");
+  } else if (tipo === "diario") {
+    const animo = cdAnimo || (juego.diario_hoy && juego.diario_hoy.animo);
+    if (!animo) { toast("Elige una carita"); boton.disabled = false; return; }
+    const r = await accionJuego("/api/juego/diario", { animo: Number(animo), texto: fd.get("texto") || "" });
+    if (r) { cdDiarioEditar = false; cdAnimo = null; pintarCiudad(); if (r.mensaje) toast(r.mensaje); }
   } else if (tipo === "quiz") {
     const n = juego.aprende.preguntas.length;
     const resp = [...Array(n).keys()].map((i) => fd.get("q" + i));

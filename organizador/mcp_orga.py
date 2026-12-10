@@ -763,6 +763,60 @@ def ver_tienda(_: dict) -> str:
     return "\n".join(lineas)
 
 
+def avisar_descanso(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.avisar_descanso(a.get("fecha") or "hoy", w.ahora().date(), bool(a.get("quitar"))))
+    return res["mensaje"]
+
+
+def escribir_diario(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.guardar_reflexion(w.ahora().date(), a.get("animo"), a.get("texto", "")))
+    return res["mensaje"] + _premio_txt(res)
+
+
+def ver_diario(_: dict) -> str:
+    w = _w()
+    e = w.juego.estado(w.ahora())
+    if not e["diario"]:
+        return "El diario está vacío. Pregúntale cómo le fue hoy (ánimo de 1 a 5 y una frase) y guárdalo con escribir_diario."
+    return "Diario (más reciente primero):\n" + "\n".join(f"- {x['fecha']}: ánimo {x['animo']}/5 {x['icono']}" + (f" — {x['texto']}" if x["texto"] else "")
+                                                         for x in e["diario"])
+
+
+def abrir_adviento(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.abrir_adviento(w.ahora().date(), a.get("ventana")))
+    return res["mensaje"] + _premio_txt(res)
+
+
+def ideas_habitos(a: dict) -> str:
+    w = _w()
+    from .juego import CATEGORIAS, categoria
+    e = w.juego.estado(w.ahora())
+    cat = _juego_llamar(lambda: categoria(a["categoria"])) if a.get("categoria") else None
+    lineas = ["Ideas de hábitos (nombre · categoría · cuándo · mínimo). Para agregar una usa crear_habito con esos datos:"]
+    for i in e["ideas"]:
+        if (cat and i["categoria"] != cat) or i["ya"]:
+            continue
+        lineas.append(f"- {i['nombre']} · {CATEGORIAS[i['categoria']]['corto']} · {i['dificultad']} · cuándo: {i['cuando']} · mínimo: {i['minimo']}")
+    return "\n".join(lineas)
+
+
+def nombrar_companero(a: dict) -> str:
+    w = _w()
+    return _juego_llamar(lambda: w.juego.ajustes({"mascota": a.get("nombre")}))["mensaje"]
+
+
+def ver_coleccion(_: dict) -> str:
+    w = _w()
+    e = w.juego.estado(w.ahora())
+    if not e["estatuas"]:
+        return ("Aún no tiene estatuas. Se ganan completando las 5 misiones de la semana temática, con rachas de 30, 100 y 365 días "
+                "en un hábito, y abriendo la ventana 24 del adviento.")
+    return "Colección de estatuas:\n" + "\n".join(f"- {x['icono']} {x['nombre']} — {x['motivo']} ({x['fecha']})" for x in e["estatuas"])
+
+
 def ciudad_ayuda(_: dict) -> str:
     return orga_ayuda({}, CIUDAD_NOMBRES - {"ciudad_ayuda", "ciudad_accion"})
 
@@ -938,7 +992,7 @@ HERRAMIENTAS.update({
                      {"titulo": _p("string", "Título"), "descripcion": _p("string", "Detalle (opcional)"), "categoria": _p("string", _CAT),
                       "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"], "description": "facil 15 XP, media 25 XP, dificil 40 XP"},
                       "fecha": _p("string", "Para cuándo, AAAA-MM-DD (opcional)")}, ["titulo"], ESCRITURA),
-    "completar_mision": (completar_mision, "Marca como hecha una misión (propia o sugerida del día; ids en ver_mi_ciudad).",
+    "completar_mision": (completar_mision, "Marca como hecha una misión (propia, sugerida del día o de la semana temática; ids en ver_mi_ciudad).",
                          {"id": _p("string", "id de la misión")}, ["id"], ESCRITURA),
     "borrar_mision": (borrar_mision, "Borra una misión propia.", {"id": _p("string", "id o título")}, ["id"], {**ESCRITURA, "destructiveHint": True}),
     "crear_recompensa": (crear_recompensa, "Agrega (o cambia el precio de) una recompensa personal en la tienda, que el usuario canjea con sus monedas. Ej. «Ver un capítulo» 100.",
@@ -964,9 +1018,24 @@ HERRAMIENTAS.update({
                       {"accion": _p("string", "Nombre de la acción"), "datos": {"type": "object", "description": "Los datos de esa acción"}},
                       ["accion"], {**ESCRITURA, "destructiveHint": True}),
 })
+HERRAMIENTAS.update({
+    "avisar_descanso": (avisar_descanso, "Avisa un día de descanso (hoy o futuro, máx. 2 por semana): ese día no se rompe ninguna racha. quitar=true lo deshace.",
+                        {"fecha": _p("string", "«hoy», «mañana» o AAAA-MM-DD"), "quitar": _p("boolean", "true para quitar el descanso")}, [], ESCRITURA),
+    "escribir_diario": (escribir_diario, "Guarda el diario de hoy: ánimo de 1 (mal) a 5 (excelente) y una frase opcional. La primera vez del día da +6 XP de Bienestar; si ya escribió, lo actualiza.",
+                        {"animo": _p("integer", "1 a 5"), "texto": _p("string", "Cómo le fue, en una o dos frases (opcional)")}, ["animo"], ESCRITURA),
+    "ver_diario": (ver_diario, "Las últimas entradas del diario (ánimo y frase de cada día).", {}, [], SOLO_LECTURA),
+    "abrir_adviento": (abrir_adviento, "Diciembre: abre una ventana del calendario de adviento (1 al 24, hasta el día de hoy). Algunas regalan adornos para la ciudad.",
+                       {"ventana": _p("integer", "Número de ventana; por defecto la de hoy")}, [], ESCRITURA),
+    "ideas_habitos": (ideas_habitos, "Lista ideas de hábitos listas para agregar (con cuándo y versión mínima), opcionalmente de una categoría.",
+                      {"categoria": _p("string", _CAT)}, [], SOLO_LECTURA),
+    "nombrar_companero": (nombrar_companero, "Cambia el nombre del compañero (mascota) de la app.", {"nombre": _p("string", "Nombre nuevo, máx. 20 letras")},
+                          ["nombre"], ESCRITURA),
+    "ver_coleccion": (ver_coleccion, "Colección de estatuas ganadas (semanas temáticas, hitos de racha, adviento).", {}, [], SOLO_LECTURA),
+})
 # Solo en el conector de Mi Ciudad (el de Orga conserva las acciones básicas de hábitos)
 SOLO_CIUDAD = {"ver_logros", "ver_tienda", "comprar_en_tienda", "ver_aprende_hoy", "marcar_pildora_leida", "responder_cuestionario",
-               "ciudad_ayuda", "ciudad_accion"}
+               "ciudad_ayuda", "ciudad_accion", "avisar_descanso", "escribir_diario", "ver_diario", "abrir_adviento", "ideas_habitos",
+               "nombrar_companero", "ver_coleccion"}
 CIUDAD_NOMBRES = {"ver_mi_ciudad", "crear_habito", "editar_habito", "borrar_habito", "marcar_habito", "crear_mision", "completar_mision",
                   "borrar_mision", "crear_recompensa"} | SOLO_CIUDAD
 ORGA_NOMBRES = set(HERRAMIENTAS) - SOLO_CIUDAD
@@ -976,12 +1045,14 @@ INSTRUCCIONES_CIUDAD = (
     "escudo, logros, tienda y una ciudad cuyos edificios crecen con cada categoría. Actúa como su coach de hábitos: cercano, breve "
     "y motivador, sin culpas. Mira primero ver_mi_ciudad. Al crear hábitos propón que sean pequeños, con un momento concreto "
     "(«después de…») y una versión mínima para días difíciles. Si un día cuesta, sugiere marcar el mínimo en vez de fallar. "
-    "Pide confirmación antes de borrar o de comprar. Si no tienes una herramienta para algo, usa ciudad_ayuda y ciudad_accion. "
+    "Pide confirmación antes de borrar o de comprar. Cada semana hay una semana temática con 5 misiones (ids tema-…): si las hace "
+    "todas gana una estatua. Si avisa que un día no podrá, usa avisar_descanso para que no pierda sus rachas. Al final del día puedes "
+    "preguntarle cómo le fue y guardarlo con escribir_diario. Si no tienes una herramienta para algo, usa ciudad_ayuda y ciudad_accion. "
     "Responde en español."
 )
 SERVIDORES = {
     "orga": {"nombres": ORGA_NOMBRES, "info": {"name": "orga", "title": "Orga — tu organizador", "version": "1.4.0"}, "instrucciones": INSTRUCCIONES},
-    "ciudad": {"nombres": CIUDAD_NOMBRES, "info": {"name": "mi-ciudad", "title": "Mi Ciudad — hábitos", "version": "1.0.0"},
+    "ciudad": {"nombres": CIUDAD_NOMBRES, "info": {"name": "mi-ciudad", "title": "Mi Ciudad — hábitos", "version": "1.1.0"},
                "instrucciones": INSTRUCCIONES_CIUDAD},
 }
 

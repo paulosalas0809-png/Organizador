@@ -654,6 +654,32 @@ def api_juego_recompensa_borrar(recompensa_id):
     return _juego(lambda: juego.borrar_recompensa(recompensa_id))
 
 
+@app.post("/api/juego/descanso")
+@requiere_login
+def api_juego_descanso():
+    d = request.json or {}
+    return _juego(lambda: juego.avisar_descanso(d.get("fecha"), ahora().date(), bool(d.get("quitar"))))
+
+
+@app.post("/api/juego/diario")
+@requiere_login
+def api_juego_diario():
+    d = request.json or {}
+    return _juego(lambda: juego.guardar_reflexion(ahora().date(), d.get("animo"), d.get("texto", "")))
+
+
+@app.post("/api/juego/adviento")
+@requiere_login
+def api_juego_adviento():
+    return _juego(lambda: juego.abrir_adviento(ahora().date(), (request.json or {}).get("dia")))
+
+
+@app.post("/api/juego/ajustes")
+@requiere_login
+def api_juego_ajustes():
+    return _juego(lambda: juego.ajustes(request.json or {}))
+
+
 @app.post("/api/juego/enfoque")
 @requiere_login
 def api_juego_enfoque():

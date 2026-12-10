@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import aprende
+from .ciudad_contenido import ADVIENTO_ESPECIAL, ADVIENTO_MENSAJES, HITOS, IDEAS, TEMAS, nivel_ayuntamiento
 
 _candado = threading.RLock()
 
@@ -94,7 +95,15 @@ LOGROS = [
     ("arquitecto", "Arquitecto", "Sube un edificio a nivel 3.", "🏗️", "edificio_max", 3, 50),
     ("ciudad_viva", "Ciudad viva", "Construye los 6 edificios.", "🏙️", "edificios", 6, 120),
     ("ahorrador", "Buen ahorrador", "Junta 500 monedas en total.", "🪙", "monedas_ganadas", 500, 50),
+    ("semana_tema", "Semana completa", "Haz las 5 misiones de una semana temática.", "📘", "temas", 1, 40),
+    ("cuatro_temas", "Cuatro capítulos", "Completa 4 semanas temáticas.", "📚", "temas", 4, 120),
+    ("alcalde", "Alcalde", "Lleva el Ayuntamiento a nivel 5.", "🏛️", "ayuntamiento", 5, 100),
+    ("diario_7", "Diario de a bordo", "Escribe 7 veces en tu diario del día.", "📓", "reflexion", 7, 40),
+    ("de_vuelta", "De vuelta", "Vuelve después de 3 días o más y suma algo.", "👋", "regreso", 1, 20),
+    ("adviento", "Adviento completo", "Abre las 24 ventanas del calendario de adviento.", "🎄", "adviento", 24, 150),
 ]
+MAX_DESCANSOS_SEMANA = 2
+ANIMOS = {1: "😞", 2: "😕", 3: "😐", 4: "🙂", 5: "😄"}
 
 
 class ErrorJuego(ValueError):
@@ -198,9 +207,18 @@ def texto_frecuencia(f: dict) -> str:
     return "Cada día"
 
 
-def _toca(h: dict, d: date) -> bool:
+def _toca(h: dict, d: date, desc=()) -> bool:
+    """¿Le toca ese día? Los días de descanso avisados no cuentan (salvo que igual lo hayas hecho)."""
+    if desc and d.isoformat() in desc and d.isoformat() not in h["hechos"]:
+        return False
     f = h["frecuencia"]
     return f["tipo"] != "dias" or d.weekday() in f["dias"]
+
+
+def _necesita(h: dict, lunes: date, desc=()) -> int:
+    """Veces que pide un hábito semanal esa semana: se descuentan los días de descanso avisados."""
+    dd = sum(1 for i in range(7) if (lunes + timedelta(days=i)).isoformat() in desc) if desc else 0
+    return h["frecuencia"]["veces"] - dd
 
 
 def _lunes(d: date) -> date:
@@ -218,7 +236,8 @@ class Juego:
             datos = json.loads(self.archivo.read_text(encoding="utf-8")) if self.archivo.exists() else {}
         for k, v in (("habitos", []), ("misiones", []), ("recompensas", []), ("canjes", []), ("premios", {}),
                      ("historial", []), ("dias", {}), ("contadores", {}), ("logros", {}), ("decor", {}),
-                     ("xp_cat", {}), ("aprende", {}), ("sugeridas", {})):
+                     ("xp_cat", {}), ("aprende", {}), ("sugeridas", {}), ("descansos", []), ("tema_hechas", {}),
+                     ("estatuas", []), ("hitos", {}), ("reflexiones", {}), ("adviento", {}), ("ajustes", {})):
             datos.setdefault(k, v)
         for k in ("xp", "monedas", "escudos", "mejor_racha"):
             datos.setdefault(k, 0)
@@ -253,6 +272,14 @@ class Juego:
             return None
         nivel_antes = nivel_de(datos["xp"])[0]
         edif_antes = nivel_edificio(datos["xp_cat"][cat])
+        f0 = dia.isoformat()
+        regreso = 0
+        if not datos["dias"].get(f0):
+            previos = [k for k, v in datos["dias"].items() if v > 0 and k < f0]
+            if previos:
+                ausente = (dia - date.fromisoformat(max(previos))).days - 1
+                if ausente >= 3:
+                    regreso = ausente
         datos["premios"][ref] = {"xp": xp, "monedas": monedas, "cat": cat, "fecha": dia.isoformat(), "tipo": tipo, "cuenta": cuenta}
         datos["xp"] += xp
         datos["monedas"] += monedas
@@ -264,6 +291,12 @@ class Juego:
         datos["historial"].append({"fecha": f, "motivo": motivo, "xp": xp, "monedas": monedas, "cat": cat})
         datos["historial"] = datos["historial"][-200:]
         res = {"xp": xp, "monedas": monedas, "motivo": motivo, "logros": []}
+        if regreso:
+            datos["monedas"] += 20
+            self._sumar(datos, "monedas_ganadas", 20)
+            self._sumar(datos, "regreso")
+            res["monedas"] += 20
+            res["bienvenida"] = regreso
         nivel = nivel_de(datos["xp"])[0]
         if nivel > nivel_antes:
             res["nivel_nuevo"] = nivel
@@ -292,6 +325,7 @@ class Juego:
         c["edificio_max"] = max(niveles)
         c["edificios"] = sum(1 for n in niveles if n >= 1)
         c["mejor_racha"] = datos["mejor_racha"]
+        c["ayuntamiento"] = nivel_ayuntamiento(c["nivel"])
         return c
 
     def _revisar_logros(self, datos: dict, dia: date) -> list[dict]:
@@ -361,17 +395,19 @@ class Juego:
             return h
         return self._cambiar(fn)
 
-    def _racha(self, h: dict, hoy: date, escudo_pendiente: bool = False) -> int:
+    def _racha(self, h: dict, hoy: date, escudo_pendiente: bool = False, desc=()) -> int:
         hechos, prot = h["hechos"], set(h.get("protegidos", []))
         creado = date.fromisoformat(h.get("creado", hoy.isoformat()))
         if h["frecuencia"]["tipo"] == "semana":
-            veces = h["frecuencia"]["veces"]
             lunes = _lunes(hoy)
             cuenta = lambda l: sum(1 for i in range(7) if (l + timedelta(days=i)).isoformat() in hechos)  # noqa: E731
-            racha = 1 if cuenta(lunes) >= veces else 0
+            pide = lambda l: _necesita(h, l, desc)  # noqa: E731
+            racha = 1 if pide(lunes) > 0 and cuenta(lunes) >= pide(lunes) else 0
             l, salvado = lunes - timedelta(days=7), False
             while l >= _lunes(creado) - timedelta(days=7) and racha < 400:
-                if cuenta(l) >= veces:
+                if pide(l) <= 0:
+                    pass  # semana de descanso avisado: ni suma ni rompe
+                elif cuenta(l) >= pide(l):
                     racha += 1
                 elif l.isoformat() in prot or (escudo_pendiente and not salvado and l == lunes - timedelta(days=7)):
                     salvado = True
@@ -380,11 +416,11 @@ class Juego:
                 l -= timedelta(days=7)
             return racha
         racha, d, salvado = 0, hoy, False
-        if _toca(h, hoy) and hoy.isoformat() not in hechos:
+        if _toca(h, hoy, desc) and hoy.isoformat() not in hechos:
             d = hoy - timedelta(days=1)
         primer_fallo = True
         while d >= creado - timedelta(days=1) and racha < 1000:
-            if _toca(h, d):
+            if _toca(h, d, desc):
                 f = d.isoformat()
                 if d < creado and f not in hechos:
                     break
@@ -398,17 +434,20 @@ class Juego:
             d -= timedelta(days=1)
         return racha
 
-    def _fuerza(self, h: dict, hoy: date) -> int:
+    def _fuerza(self, h: dict, hoy: date, desc=()) -> int:
         """0-100. Sube con cada día cumplido y baja de a poco al fallar (no se va a cero por un día)."""
         hechos, prot = h["hechos"], set(h.get("protegidos", []))
         creado = date.fromisoformat(h.get("creado", hoy.isoformat()))
         inicio = max(creado, hoy - timedelta(days=120))
         s = 0.0
         if h["frecuencia"]["tipo"] == "semana":
-            veces = h["frecuencia"]["veces"]
             l = _lunes(inicio)
             while l <= _lunes(hoy):
                 n = sum(1 for i in range(7) if (l + timedelta(days=i)).isoformat() in hechos)
+                veces = _necesita(h, l, desc)
+                if veces <= 0:
+                    l += timedelta(days=7)
+                    continue
                 if l < _lunes(hoy) or n >= veces:
                     v = 1.0 if l.isoformat() in prot else min(1.0, n / veces)
                     s = s * 0.75 + 0.25 * v
@@ -416,7 +455,7 @@ class Juego:
             return round(s * 100)
         d = inicio
         while d <= hoy:
-            if _toca(h, d):
+            if _toca(h, d, desc):
                 f = d.isoformat()
                 if d < hoy or f in hechos:
                     v = {"completo": 1.0, "minimo": 0.6}.get(hechos.get(f), 0.5 if f in prot else 0.0)
@@ -437,18 +476,19 @@ class Juego:
         if datos["escudos"] <= 0:
             return None
         hechos, prot = h["hechos"], set(h.get("protegidos", []))
+        desc = set(datos["descansos"])
         if h["frecuencia"]["tipo"] == "semana":
-            veces = h["frecuencia"]["veces"]
             ant = _lunes(dia) - timedelta(days=7)
             cuenta = lambda l: sum(1 for i in range(7) if (l + timedelta(days=i)).isoformat() in hechos)  # noqa: E731
-            if cuenta(ant) < veces and ant.isoformat() not in prot and cuenta(ant - timedelta(days=7)) >= veces:
+            pide = lambda l: _necesita(h, l, desc)  # noqa: E731
+            if pide(ant) > 0 and cuenta(ant) < pide(ant) and ant.isoformat() not in prot and cuenta(ant - timedelta(days=7)) >= pide(ant - timedelta(days=7)):
                 h.setdefault("protegidos", []).append(ant.isoformat())
                 datos["escudos"] -= 1
                 return "la semana pasada"
             return None
         previos, d = [], dia - timedelta(days=1)
         while len(previos) < 3 and d >= dia - timedelta(days=21):
-            if _toca(h, d):
+            if _toca(h, d, desc):
                 previos.append(d)
             d -= timedelta(days=1)
         if len(previos) < 3:
@@ -488,7 +528,7 @@ class Juego:
                 self._revocar(datos, refp)
             escudo = None if anterior else self._usar_escudo(datos, h, objetivo)
             h["hechos"][f] = modo
-            racha = self._racha(h, hoy)
+            racha = self._racha(h, hoy, desc=set(datos["descansos"]))
             datos["mejor_racha"] = max(datos["mejor_racha"], racha)
             xp, mon = self._premio_habito(h, racha, modo)
             res = self._premiar(datos, refp, xp, mon, h["categoria"], f"Hábito: {h['nombre']}" + (" (mínimo)" if modo == "minimo" else ""),
@@ -504,6 +544,22 @@ class Juego:
             if escudo:
                 res["escudo"] = escudo
                 res["mensaje"] += f" Usé un escudo para salvar tu racha ({escudo})."
+            if h["frecuencia"]["tipo"] != "semana":
+                for dias_h, titulo, msg, mon_h, estatua in HITOS:
+                    clave = f"{h['id']}:{dias_h}"
+                    if racha >= dias_h and clave not in datos["hitos"]:
+                        datos["hitos"][clave] = f
+                        datos["monedas"] += mon_h
+                        self._sumar(datos, "monedas_ganadas", mon_h)
+                        res["monedas"] = res.get("monedas", 0) + mon_h
+                        res["hito"] = {"dias": dias_h, "titulo": titulo, "mensaje": msg, "monedas": mon_h, "habito": h["nombre"]}
+                        if estatua:
+                            self._dar_estatua(datos, f"hito-{h['id']}-{dias_h}", estatua, "🏆", f"Racha de {dias_h} en «{h['nombre']}»", objetivo)
+                            res["estatua"] = estatua
+                if res.get("hito"):
+                    res["mensaje"] += f" ¡Hito «{res['hito']['titulo']}» (+{res['hito']['monedas']} monedas)!"
+            if res.get("bienvenida"):
+                res["mensaje"] += f" ¡Qué bueno verte de vuelta tras {res['bienvenida']} días! +20 monedas."
             return res
         return self._cambiar(fn)
 
@@ -536,9 +592,54 @@ class Juego:
             return dict(m)
         return self._cambiar(fn)
 
+    @staticmethod
+    def tema(hoy: date) -> tuple:
+        a, sem, _ = hoy.isocalendar()
+        return TEMAS[(a * 53 + sem) % len(TEMAS)], f"{a}-{sem:02d}"
+
+    def misiones_tema(self, hoy: date) -> list[dict]:
+        t, clave = self.tema(hoy)
+        return [{"id": f"tema-{clave}-{k}", "titulo": titulo, "descripcion": desc, "categoria": cat, "dificultad": dif, "tema": True,
+                 "xp": DIF_MISION[dif][0], "monedas": DIF_MISION[dif][1]} for k, (cat, dif, titulo, desc) in enumerate(t[7])]
+
+    @staticmethod
+    def _dar_estatua(datos: dict, eid: str, nombre: str, icono: str, motivo: str, dia: date) -> None:
+        if not any(e["id"] == eid for e in datos["estatuas"]):
+            datos["estatuas"].append({"id": eid, "nombre": nombre, "icono": icono, "motivo": motivo, "fecha": dia.isoformat()})
+
     def completar_mision(self, ref, hoy: date) -> dict:
         def fn(datos):
             r = str(ref or "").strip()
+            if r.startswith("tema-"):
+                lista = self.misiones_tema(hoy)
+                m = next((x for x in lista if x["id"] == r), None)
+                if not m:
+                    raise ErrorJuego("Esa misión era de otra semana temática.")
+                if r in datos["tema_hechas"]:
+                    raise ErrorJuego("Esa misión ya estaba hecha.")
+                datos["tema_hechas"][r] = hoy.isoformat()
+                datos["tema_hechas"] = {k: v for k, v in datos["tema_hechas"].items() if v >= (hoy - timedelta(days=60)).isoformat()}
+                xp, mon = DIF_MISION[m["dificultad"]]
+                res = self._premiar(datos, f"mision:{r}", xp, mon, m["categoria"], f"Semana temática: {m['titulo']}", hoy, "mision") \
+                    or {"xp": 0, "monedas": 0, "logros": []}
+                res["mensaje"] = f"Misión de la semana cumplida: «{m['titulo']}»."
+                hechas = sum(1 for x in lista if x["id"] in datos["tema_hechas"])
+                t, clave = self.tema(hoy)
+                if hechas == len(lista):
+                    extra = self._premiar(datos, f"tema-completo:{clave}", 30, 60, t[3], f"{t[1]} completa", hoy, "temas") or {}
+                    self._dar_estatua(datos, f"tema-{t[0]}-{clave}", t[6], t[2], t[1], hoy)
+                    res["xp"] += extra.get("xp", 0)
+                    res["monedas"] += extra.get("monedas", 0)
+                    res["logros"] += extra.get("logros", [])
+                    for k in ("nivel_nuevo", "edificio"):
+                        if extra.get(k):
+                            res[k] = extra[k]
+                    res["estatua"] = t[6]
+                    res["tema_completo"] = t[1]
+                    res["mensaje"] += f" ¡Completaste la {t[1].lower()}! {t[5]} Ganaste la {t[6]} y 60 monedas."
+                else:
+                    res["mensaje"] += f" Llevas {hechas} de {len(lista)} esta semana."
+                return res
             if r.startswith("sug-"):
                 m = next((x for x in self.sugeridas(hoy) if x["id"] == r), None)
                 if not m:
@@ -684,18 +785,135 @@ class Juego:
             return r
         return self._cambiar(fn)
 
+    # ------------------------------------------------------------ descansos avisados
+
+    @staticmethod
+    def _fecha(valor, hoy: date) -> date:
+        t = _plano(valor)
+        if t in ("", "hoy"):
+            return hoy
+        if t in ("manana", "mañana"):
+            return hoy + timedelta(days=1)
+        if t == "pasado manana":
+            return hoy + timedelta(days=2)
+        try:
+            return date.fromisoformat(str(valor).strip())
+        except ValueError:
+            raise ErrorJuego("La fecha debe ser «hoy», «mañana» o AAAA-MM-DD.") from None
+
+    def avisar_descanso(self, fecha, hoy: date, quitar: bool = False) -> dict:
+        """Avisa un día que no podrás cumplir: tus rachas no se rompen ese día. Máximo 2 por semana, desde hoy."""
+        d = self._fecha(fecha, hoy)
+        f = d.isoformat()
+
+        def fn(datos):
+            desc = datos["descansos"]
+            if quitar:
+                if f not in desc:
+                    raise ErrorJuego("Ese día no estaba marcado como descanso.")
+                if d < hoy:
+                    raise ErrorJuego("No se puede quitar un descanso de un día que ya pasó.")
+                desc.remove(f)
+                return {"mensaje": f"Quité el descanso del {DIAS_LARGOS[d.weekday()]} {d.day}.", "xp": 0, "monedas": 0, "logros": []}
+            if d < hoy:
+                raise ErrorJuego("El descanso se avisa con anticipación: puede ser hoy o un día futuro, no uno que ya pasó.")
+            if d > hoy + timedelta(days=60):
+                raise ErrorJuego("Solo puedes avisar descansos hasta 60 días antes.")
+            if f in desc:
+                raise ErrorJuego("Ese día ya estaba marcado como descanso.")
+            lunes = _lunes(d)
+            en_semana = sum(1 for x in desc if _lunes(date.fromisoformat(x)) == lunes)
+            if en_semana >= MAX_DESCANSOS_SEMANA:
+                raise ErrorJuego(f"Ya tienes {MAX_DESCANSOS_SEMANA} días de descanso esa semana. Es el máximo.")
+            desc.append(f)
+            desc.sort()
+            datos["descansos"] = [x for x in desc if x >= (hoy - timedelta(days=400)).isoformat()]
+            return {"mensaje": f"Listo: el {DIAS_LARGOS[d.weekday()]} {d.day} es día de descanso. Tus rachas no se rompen ese día.",
+                    "xp": 0, "monedas": 0, "logros": []}
+        return self._cambiar(fn)
+
+    # ------------------------------------------------------------ diario del día
+
+    def guardar_reflexion(self, hoy: date, animo, texto: str = "") -> dict:
+        try:
+            animo = int(animo)
+        except (TypeError, ValueError):
+            raise ErrorJuego("El ánimo va de 1 (mal) a 5 (excelente).") from None
+        if animo not in ANIMOS:
+            raise ErrorJuego("El ánimo va de 1 (mal) a 5 (excelente).")
+        texto = str(texto or "").strip()[:500]
+
+        def fn(datos):
+            f = hoy.isoformat()
+            datos["reflexiones"][f] = {"animo": animo, "texto": texto}
+            if len(datos["reflexiones"]) > 400:
+                for k in sorted(datos["reflexiones"])[:-400]:
+                    del datos["reflexiones"][k]
+            res = self._premiar(datos, f"reflexion:{f}", 6, 3, "bienestar", "Diario del día", hoy, "reflexion") \
+                or {"xp": 0, "monedas": 0, "logros": []}
+            res["mensaje"] = "Guardé tu diario de hoy." if res.get("xp") else "Actualicé tu diario de hoy."
+            return res
+        return self._cambiar(fn)
+
+    # ------------------------------------------------------------ calendario de adviento
+
+    def abrir_adviento(self, hoy: date, dia=None) -> dict:
+        if hoy.month != 12:
+            raise ErrorJuego("El calendario de adviento solo está en diciembre (ventanas del 1 al 24).")
+        try:
+            n = int(dia) if dia not in (None, "", "hoy") else hoy.day
+        except (TypeError, ValueError):
+            raise ErrorJuego("La ventana es un número del 1 al 24.") from None
+        if not 1 <= n <= 24:
+            raise ErrorJuego("Las ventanas van del 1 al 24.")
+        if n > hoy.day:
+            raise ErrorJuego(f"La ventana {n} todavía no se puede abrir: espera al {n} de diciembre.")
+
+        def fn(datos):
+            anio = datos["adviento"].setdefault(str(hoy.year), {})
+            if str(n) in anio:
+                raise ErrorJuego(f"La ventana {n} ya estaba abierta.")
+            anio[str(n)] = hoy.isoformat()
+            res = self._premiar(datos, f"adviento:{hoy.year}-{n}", 5, 10, "bienestar", f"Adviento: ventana {n}", hoy, "adviento") \
+                or {"xp": 0, "monedas": 0, "logros": []}
+            res["mensaje"] = f"Ventana {n}: {ADVIENTO_MENSAJES[n - 1]}"
+            if n in ADVIENTO_ESPECIAL:
+                did, nombre, icono, desc = ADVIENTO_ESPECIAL[n]
+                datos["decor"][did] = 1
+                res["regalo"] = {"id": did, "nombre": nombre, "icono": icono, "desc": desc}
+                res["mensaje"] += f" Regalo: {nombre} para tu ciudad."
+                if n == 24:
+                    self._dar_estatua(datos, f"adviento-{hoy.year}", nombre, icono, f"Adviento {hoy.year} completo" if len(anio) == 24 else f"Adviento {hoy.year}", hoy)
+            return res
+        return self._cambiar(fn)
+
+    # ------------------------------------------------------------ ajustes
+
+    def ajustes(self, d: dict) -> dict:
+        def fn(datos):
+            a = datos["ajustes"]
+            if d.get("mascota") is not None:
+                nombre = " ".join(str(d["mascota"]).split())[:20]
+                if not nombre:
+                    raise ErrorJuego("Escribe un nombre para tu compañero.")
+                a["mascota"] = nombre
+            return {"mensaje": f"Tu compañero ahora se llama {a.get('mascota', 'Ori')}.", "xp": 0, "monedas": 0, "logros": []}
+        return self._cambiar(fn)
+
     # ------------------------------------------------------------ vista completa
 
     def _vista_habito(self, datos: dict, h: dict, hoy: date) -> dict:
         f_hoy, f_ayer = hoy.isoformat(), (hoy - timedelta(days=1)).isoformat()
-        racha = self._racha(h, hoy)
-        salvable = self._racha(h, hoy, escudo_pendiente=True) if datos["escudos"] > 0 else racha
+        desc = set(datos["descansos"])
+        racha = self._racha(h, hoy, desc=desc)
+        salvable = self._racha(h, hoy, escudo_pendiente=True, desc=desc) if datos["escudos"] > 0 else racha
         creado = h.get("creado", f_hoy)
         semana = []
         for i in range(6, -1, -1):
             d = hoy - timedelta(days=i)
             f = d.isoformat()
             estado = h["hechos"].get(f) or ("protegido" if f in h.get("protegidos", []) else
+                                            "descanso" if f in desc else
                                             "hoy" if d == hoy else "antes" if f < creado else
                                             "fallo" if _toca(h, d) and h["frecuencia"]["tipo"] != "semana" else "libre")
             semana.append({"fecha": f, "dia": DIAS[d.weekday()], "estado": estado})
@@ -703,19 +921,26 @@ class Juego:
         v = {**{k: h[k] for k in ("id", "nombre", "categoria", "dificultad", "frecuencia", "cuando", "minimo", "archivado", "creado")},
              "frecuencia_txt": texto_frecuencia(h["frecuencia"]), "toca_hoy": _toca(h, hoy), "hecho_hoy": h["hechos"].get(f_hoy),
              "hecho_ayer": h["hechos"].get(f_ayer), "racha": racha, "racha_salvable": salvable if salvable > racha else 0,
-             "fuerza": self._fuerza(h, hoy), "semana": semana, "xp": xp, "monedas": mon, "total": len(h["hechos"])}
+             "fuerza": self._fuerza(h, hoy, desc), "semana": semana, "xp": xp, "monedas": mon, "total": len(h["hechos"])}
         if h["frecuencia"]["tipo"] == "semana":
             lunes = _lunes(hoy)
             v["semana_hechos"] = sum(1 for i in range(7) if (lunes + timedelta(days=i)).isoformat() in h["hechos"])
-            v["toca_hoy"] = v["semana_hechos"] < h["frecuencia"]["veces"] or bool(v["hecho_hoy"])
+            v["semana_pide"] = max(0, _necesita(h, lunes, desc))
+            v["toca_hoy"] = (v["semana_hechos"] < v["semana_pide"] and f_hoy not in desc) or bool(v["hecho_hoy"])
+        elif f_hoy in desc and not v["hecho_hoy"]:
+            v["toca_hoy"] = False
+            v["descanso_hoy"] = True
         return v
 
     def _mascota(self, datos: dict, vh: list[dict], hoy: date, hora: int) -> str:
+        nombre = datos["ajustes"].get("mascota", "Ori")
+        if hoy.isoformat() in datos["descansos"]:
+            return "Hoy es tu día de descanso: tus rachas están a salvo. Recarga energía."
         pendientes = [h for h in vh if h["toca_hoy"] and not h["hecho_hoy"] and not h["archivado"]]
         hechos = [h for h in vh if h["hecho_hoy"]]
         r = random.Random(f"ori-{hoy.isoformat()}-{len(hechos)}-{hora // 3}")
         if not datos["habitos"]:
-            return "¡Hola! Soy Ori. Crea tu primer hábito y empezamos a construir tu ciudad juntos."
+            return f"¡Hola! Soy {nombre}. Crea tu primer hábito (o toma una idea de la lista) y empezamos a construir tu ciudad juntos."
         enriesgo = [h for h in pendientes if h["racha"] >= 3 or h["racha_salvable"]]
         if enriesgo and hora >= 18:
             h = max(enriesgo, key=lambda x: max(x["racha"], x["racha_salvable"]))
@@ -741,9 +966,13 @@ class Juego:
         datos = self.cargar()
         nivel, dentro, pide = nivel_de(datos["xp"])
         vh = [self._vista_habito(datos, h, hoy) for h in datos["habitos"]]
+        desc = set(datos["descansos"])
         dias_activos, d = 0, hoy if datos["dias"].get(hoy.isoformat()) else hoy - timedelta(days=1)
-        while datos["dias"].get(d.isoformat()) and dias_activos < 1000:
-            dias_activos += 1
+        for _ in range(1500):
+            if datos["dias"].get(d.isoformat()):
+                dias_activos += 1
+            elif d.isoformat() not in desc:
+                break
             d -= timedelta(days=1)
         sug = self.sugeridas(hoy)
         for m in sug:
@@ -766,6 +995,23 @@ class Juego:
         preguntas = [{k: v for k, v in p.items() if k != "_i"} for p in aprende.cuestionario(hoy)]
         actividad = {(hoy - timedelta(days=i)).isoformat(): datos["dias"].get((hoy - timedelta(days=i)).isoformat(), 0) for i in range(83, -1, -1)}
         tienda = [{"id": k, **t, "tengo": datos["escudos"] if k == "escudo" else datos["decor"].get(k, 0)} for k, t in TIENDA.items()]
+        t, clave = self.tema(hoy)
+        mt = self.misiones_tema(hoy)
+        for m in mt:
+            m["hecha"] = datos["tema_hechas"].get(m["id"])
+        tema = {"id": t[0], "nombre": t[1], "icono": t[2], "categoria": t[3], "intro": t[4], "cierre": t[5], "estatua": t[6],
+                "misiones": mt, "hechas": sum(1 for m in mt if m["hecha"]), "completa": all(m["hecha"] for m in mt),
+                "quedan_dias": 6 - hoy.weekday()}
+        adviento = None
+        if hoy.month == 12:
+            abiertas = sorted(int(k) for k in datos["adviento"].get(str(hoy.year), {}))
+            adviento = {"abiertas": abiertas, "hoy": hoy.day,
+                        "especiales": {str(k): {"nombre": v[1], "icono": v[2], "desc": v[3]} for k, v in ADVIENTO_ESPECIAL.items()}}
+        nombres = {_plano(h["nombre"]) for h in datos["habitos"] if not h.get("archivado")}
+        ideas = [{"categoria": c, "dificultad": dif, "nombre": n, "cuando": cu, "minimo": mi, "ya": _plano(n) in nombres}
+                 for c, dif, n, cu, mi in IDEAS]
+        refl = datos["reflexiones"]
+        diario = [{"fecha": k, **refl[k], "icono": ANIMOS.get(refl[k]["animo"], "")} for k in sorted(refl)[-14:]][::-1]
         return {
             "hoy": hoy.isoformat(), "hora": ahora.hour, "nivel": nivel, "xp": datos["xp"], "xp_nivel": dentro, "xp_pide": pide,
             "monedas": datos["monedas"], "escudos": datos["escudos"], "dias_activos": dias_activos, "mejor_racha": datos["mejor_racha"],
@@ -775,7 +1021,12 @@ class Juego:
             "aprende": {"pildora": aprende.pildora(hoy), "pildora_leida": bool(dia_aprende.get("pildora")),
                         "preguntas": preguntas, "quiz": dia_aprende.get("quiz")},
             "actividad": actividad, "historial": datos["historial"][-15:][::-1],
-            "mascota": self._mascota(datos, vh, hoy, ahora.hour),
+            "mascota": self._mascota(datos, vh, hoy, ahora.hour), "mascota_nombre": datos["ajustes"].get("mascota", "Ori"),
+            "tema": tema, "adviento": adviento, "ideas": ideas, "estatuas": datos["estatuas"][::-1],
+            "descansos": [x for x in datos["descansos"] if x >= hoy.isoformat()], "descanso_hoy": hoy.isoformat() in desc,
+            "max_descansos": MAX_DESCANSOS_SEMANA, "diario": diario, "diario_hoy": refl.get(hoy.isoformat()), "animos": ANIMOS,
+            "ayuntamiento": {"nivel": st["ayuntamiento"], "max": 10,
+                             "siguiente": (st["ayuntamiento"] * 2 + 1) if st["ayuntamiento"] < 10 else None},
             "categorias": CATEGORIAS, "dificultades": {k: {"nombre": NOMBRE_DIF[k], "xp": v[0], "monedas": v[1]} for k, v in DIFICULTAD.items()},
             "contadores": st,
         }
@@ -804,6 +1055,20 @@ class Juego:
         lineas.append("Misiones sugeridas de hoy: " + "; ".join(f"{m['id']} «{m['titulo']}»" + (" (hecha)" if m["hecha"] else "") for m in e["misiones"]["sugeridas"]))
         if pend:
             lineas.append("Misiones propias pendientes: " + "; ".join(f"{m['id']} «{m['titulo']}»" + (f" para {m['fecha']}" if m["fecha"] else "") for m in pend))
+        t = e["tema"]
+        lineas.append(f"Semana temática: {t['icono']} {t['nombre']} ({t['hechas']}/5; si hace las 5 gana la {t['estatua']} y 60 monedas). Misiones: "
+                      + "; ".join(f"{m['id']} «{m['titulo']}»" + (" (hecha)" if m["hecha"] else "") for m in t["misiones"]))
+        lineas.append(f"Compañero: {e['mascota_nombre']}. Ayuntamiento nivel {e['ayuntamiento']['nivel']}.")
+        if e["descansos"]:
+            lineas.append("Días de descanso avisados (no rompen rachas): " + ", ".join(e["descansos"]) + (" (hoy es descanso)" if e["descanso_hoy"] else ""))
+        lineas.append("Diario de hoy: " + (f"ánimo {e['diario_hoy']['animo']}/5" + (f" — {e['diario_hoy']['texto']}" if e["diario_hoy"]["texto"] else "")
+                                           if e["diario_hoy"] else "aún no escribe"))
+        if e["adviento"]:
+            ad = e["adviento"]
+            falta = [n for n in range(1, min(24, ad["hoy"]) + 1) if n not in ad["abiertas"]]
+            lineas.append(f"Adviento: {len(ad['abiertas'])}/24 ventanas abiertas" + (f"; puede abrir: {', '.join(map(str, falta))}" if falta else ""))
+        if e["estatuas"]:
+            lineas.append("Estatuas: " + ", ".join(x["nombre"] for x in e["estatuas"][:10]))
         lineas.append("Ciudad: " + ", ".join(f"{b['edificio']} nivel {b['nivel']}" for b in e["edificios"]))
         if e["recompensas"]:
             lineas.append("Recompensas de la tienda: " + ", ".join(f"{r['nombre']} ({r['costo']} monedas)" for r in e["recompensas"]))
