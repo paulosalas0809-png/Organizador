@@ -1255,20 +1255,20 @@ def reporte_leo(hoy) -> dict:
     try:
         creds = _cs.credenciales(_col.TOKEN_SHEETS)
         if creds is None:
-            return {"ok": False, "cifras": [], "alertas": [], "alerta": "Conecta Google en ColegioFinanzas para que Leo lea la hoja",
+            return {"ok": False, "cifras": [], "alertas": [], "alerta": "Conecta Google en ColegioFinanzas para que Luis lea la hoja",
                     "texto": "No hay conexión con Google del colegio en el servidor. Lee la hoja con el conector de Google Sheets: "
                              f"spreadsheetId {colegio_reporte.LIBRO_COLEGIO}, pestañas GASTOS 2026, INGRESOS 2026 REGULAR y BALANCE GENERAL."}
         libro = _col._libro_id(_col._cargar()) or colegio_reporte.LIBRO_COLEGIO
         return colegio_reporte.reporte(colegio_reporte.leer(creds, libro), hoy)
     except Exception as e:  # noqa: BLE001
-        app.logger.warning("Leo no pudo leer la hoja del colegio: %s", e)
+        app.logger.warning("Luis no pudo leer la hoja del colegio: %s", e)
         return {"ok": False, "cifras": [], "alertas": [],
                 "texto": f"No pude leer la hoja del colegio ({type(e).__name__}). Léela con el conector de Google Sheets: "
                          "spreadsheetId 1UsfeKZRGxz-nIKLwVwmhloaO9D4ZXXZ1RP6k3JIFOUM."}
 
 
 def reportes_oficina(forzar: bool = False) -> dict:
-    """Reportes automáticos (sin IA) de Tomás (pendientes), Lucía (finanzas personales) y Leo (colegio). Se guardan 5 minutos."""
+    """Reportes automáticos (sin IA) de Tomás (pendientes), Lucía (finanzas personales) y Luis (colegio). Se guardan 5 minutos."""
     momento = ahora()
     if not forzar and _reportes_cache["t"] and (momento - _reportes_cache["t"]).total_seconds() < 300:
         return _reportes_cache["datos"]

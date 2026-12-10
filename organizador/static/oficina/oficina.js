@@ -75,7 +75,7 @@ function md(texto) {
 // ---------------------------------------------------------------- prompts para Claude
 function promptAgente(a) {
   if (a.id === "tomas") return "Usa el conector «Mi Oficina IA». Tomás: mira mis pendientes reales con reporte_pendientes, arma un plan para hoy por orden de urgencia y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
-  if (a.id === "leo") return "Usa el conector «Mi Oficina IA». Leo: revisa reporte_colegio, explícame los movimientos de hoy y de la semana del colegio, cómo va el mes frente al anterior, con alertas y 3 acciones concretas, y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
+  if (a.id === "leo") return "Usa el conector «Mi Oficina IA». Luis: revisa reporte_colegio, explícame los movimientos de hoy y de la semana del colegio, cómo va el mes frente al anterior, con alertas y 3 acciones concretas, y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
   if (a.id === "lucia") return "Usa el conector «Mi Oficina IA». Lucía: revisa reporte_finanzas, explícame cómo van mis finanzas personales (hoja FINANZAS PAULO) con alertas y 3 acciones concretas, y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
   return `Usa el conector «Mi Oficina IA». Pon a trabajar a ${a.nombre} (${a.id}, ${a.rol}): mira sus tareas con ver_agente, toma las «Por hacer», hazlas de verdad (busca en la web si hace falta) y entrega cada una con entregar_trabajo. Contesta también sus mensajes.`;
 }
@@ -522,7 +522,7 @@ function vistaAyuda() {
       <li><b>Cada agente tiene su escritorio</b>, su misión y su lista de encargos. Tócalo para ver su panel.</li>
       <li><b>El cerebro es Claude</b> (tu plan Pro, sin pagar API). Pulsa «▶ Poner a trabajar en Claude»: se abre un chat con la orden lista. Claude hace las tareas y deja cada trabajo aquí.</li>
       <li><b>Tú revisas</b> en «Para revisar»: apruebas o pides cambios.</li>
-      <li><b>Tomás, Lucía y Leo trabajan solos</b>: sus reportes de pendientes, de tus finanzas personales y de las finanzas del colegio se actualizan sin que hagas nada.</li>
+      <li><b>Tomás, Lucía y Luis trabajan solos</b>: sus reportes de pendientes, de tus finanzas personales y de las finanzas del colegio se actualizan sin que hagas nada.</li>
     </ol>
     <h3>Conectar Claude (una sola vez)</h3>
     <ol>

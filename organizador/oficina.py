@@ -78,7 +78,7 @@ AGENTES = [
      "hace": ["Estrategia de redes", "Programas de afiliados que pagan bien", "Calendario de publicaciones", "Reutilizar videos en clips"],
      "herramientas": ["Claude", "TikTok / Instagram", "Programas de afiliados"],
      "inicio": [("Plan de contenido de 30 días", "Arma un plan de 30 días de TikTok/Reels sobre IA y productividad, con 2 programas de afiliados para monetizarlo.")]},
-    {"id": "leo", "nombre": "Leo", "rol": "Analista de finanzas del colegio", "equipo": "Colegio", "emoji": "🏫",
+    {"id": "leo", "nombre": "Luis", "rol": "Analista de finanzas del colegio", "equipo": "Colegio", "emoji": "🏫",
      "color": "#6366f1", "pelo": "#3f3f46", "piel": "#c99068", "auto": "colegio",
      "mision": "Analizar cada día las finanzas y los movimientos del colegio en tu Google Sheets «FINANZAS COLEGIO 2026»: "
                "qué entró, qué salió, cómo va el mes y el año, y avisarte cuando algo se sale de lo normal.",

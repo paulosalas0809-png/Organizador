@@ -1,4 +1,4 @@
-"""Reporte de Leo: finanzas y movimientos diarios del colegio (Google Sheets «FINANZAS COLEGIO 2026»).
+"""Reporte de Luis: finanzas y movimientos diarios del colegio (Google Sheets «FINANZAS COLEGIO 2026»).
 
 Lee, solo para mirar (nunca escribe):
   · GASTOS 2026            → TIPO DE GASTO | MONTO | FECHA
