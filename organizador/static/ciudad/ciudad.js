@@ -10,6 +10,10 @@ let cdQuiz = {};
 let cdEditar = null;   // id del hábito que se está editando
 let cdAnimo = null;    // ánimo elegido en el diario antes de guardar
 let cdDiarioEditar = false;
+let cdRutina = null;                       // vista de la rutina que vino del servidor
+let cdRutinaDia = leer("cd-rutina-dia", "hoy");
+let cdEf = leer("cd-ef", "30");
+let cdCargandoRutina = false;
 
 const CD_LETRAS = ["L", "M", "M", "J", "V", "S", "D"];
 const CD_DIAS = ["lun", "mar", "mie", "jue", "vie", "sab", "dom"];
@@ -57,6 +61,7 @@ function celebrar(res) {
   if (res.tema_completo) fiesta(`📘 ${res.tema_completo}`, "¡Hiciste las 5 misiones de la semana!");
   if (res.estatua) fiesta(`🗽 ${res.estatua}`, "Nueva estatua para tu colección.");
   if (res.regalo) fiesta(`${res.regalo.icono} ${res.regalo.nombre}`, "Regalo del adviento: ya está en tu ciudad.");
+  if (res.rutina_completa) fiesta("🗓️ ¡Rutina cumplida!", "Hiciste todo lo que planeaste hoy · +40 XP · +25 monedas");
   if (res.bienvenida) fiesta("👋 ¡Qué bueno verte!", `Volviste después de ${res.bienvenida} días · +20 monedas`);
 }
 
@@ -84,7 +89,7 @@ function pintarCiudad() {
   $("#cd-sub").textContent = `Nivel ${juego.nivel} · ${juego.xp_hoy} XP hoy`;
   pintarStats();
   $$("#cd-tabs [data-t], #cd-nav [data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === cdTab));
-  const vistas = { ciudad: vistaMapa, habitos: vistaHabitos, misiones: vistaMisiones, logros: vistaLogros, tienda: vistaTienda, aprende: vistaAprende };
+  const vistas = { ciudad: vistaMapa, rutina: vistaRutina, habitos: vistaHabitos, misiones: vistaMisiones, logros: vistaLogros, tienda: vistaTienda, aprende: vistaAprende };
   $("#cd-cuerpo").innerHTML = (vistas[cdTab] || vistaMapa)();
 }
 
@@ -364,11 +369,21 @@ function svgCiudad() {
   return s + "</svg>";
 }
 
-const ORI = `<svg class="cd-ori-svg" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g-ori" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#0d9488"/></linearGradient></defs>
+const ORI_BASE = `<svg class="cd-ori-svg" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g-ori" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#0d9488"/></linearGradient></defs>
 <ellipse cx="32" cy="60" rx="15" ry="3" fill="rgba(0,0,0,.14)"/><path d="M32 13q4-9 13-8q-2 8-13 9z" fill="#22c55e"/><circle cx="32" cy="35" r="22" fill="url(#g-ori)"/>
 <circle cx="24" cy="32" r="7" fill="#fff"/><circle cx="40" cy="32" r="7" fill="#fff"/><circle cx="25.5" cy="33" r="3.6" fill="#0b2233"/><circle cx="41.5" cy="33" r="3.6" fill="#0b2233"/>
 <circle cx="26.5" cy="31.6" r="1.2" fill="#fff"/><circle cx="42.5" cy="31.6" r="1.2" fill="#fff"/><path d="M27 43q5 4 10 0" stroke="#0b2233" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-<circle cx="17" cy="40" r="3" fill="#fda4af" opacity=".7"/><circle cx="47" cy="40" r="3" fill="#fda4af" opacity=".7"/></svg>`;
+<circle cx="17" cy="40" r="3" fill="#fda4af" opacity=".7"/><circle cx="47" cy="40" r="3" fill="#fda4af" opacity=".7"/>@@EXTRA@@</svg>`;
+// Accesorios según la etapa: explorador (sombrero), guardián (escudo), leyenda (corona)
+const ORI_EXTRA = [
+  "",
+  `<path d="M14 20q18-9 36 0l-3 4q-15-6-30 0z" fill="#a16207"/><rect x="21" y="11" width="22" height="9" rx="4" fill="#ca8a04"/><rect x="21" y="16" width="22" height="3" fill="#7c2d12"/>`,
+  `<path d="M14 20q18-9 36 0l-3 4q-15-6-30 0z" fill="#a16207"/><rect x="21" y="11" width="22" height="9" rx="4" fill="#ca8a04"/><rect x="21" y="16" width="22" height="3" fill="#7c2d12"/>` +
+    `<path d="M45 44l8-3 8 3v6q0 6-8 9q-8-3-8-9z" fill="#0ea5e9" stroke="#fff" stroke-width="1.5"/><path d="M53 45v12" stroke="#fff" stroke-width="1.5"/>`,
+  `<path d="M19 17l5 6 8-10 8 10 5-6-2 9H21z" fill="#facc15" stroke="#ca8a04" stroke-width="1.2"/><circle cx="32" cy="14" r="2" fill="#f43f5e"/>` +
+    `<path d="M45 44l8-3 8 3v6q0 6-8 9q-8-3-8-9z" fill="#0ea5e9" stroke="#fff" stroke-width="1.5"/><path d="M53 45v12" stroke="#fff" stroke-width="1.5"/>`,
+];
+const oriSvg = () => ORI_BASE.replace("@@EXTRA@@", ORI_EXTRA[(juego && juego.mascota_etapa) ? juego.mascota_etapa.indice : 0] || "");
 
 function vistaMapa() {
   const noche = juego.hora >= 19 || juego.hora < 6;
@@ -392,7 +407,7 @@ function vistaMapa() {
       <span class="cd-barra fina"><i style="width:${pct}%"></i></span></span></button>`;
   }).join("");
   return `<div class="card cd-mapa${noche ? " noche" : ""}">${svgCiudad()}
-      <div class="cd-ori">${ORI}<p><b class="cd-ori-nombre">${esc(juego.mascota_nombre || "Ori")}</b>${esc(juego.mascota)}
+      <div class="cd-ori">${oriSvg()}<p><b class="cd-ori-nombre">${esc(juego.mascota_nombre || "Ori")} · ${esc((juego.mascota_etapa || {}).nombre || "")}</b>${esc(juego.mascota)}
         <button class="cd-ori-edit" data-acc="nombre-ori" title="Cambiar el nombre de tu compañero" aria-label="Cambiar el nombre de tu compañero">✏️</button></p></div>${detalle}</div>
     ${tarjetaTemaMini()}
     ${tarjetaDiario()}
@@ -466,16 +481,28 @@ function tarjetaHabito(h) {
   const ayer = h.semana[5];
   const puedeAyer = !h.hecho_ayer && !h.archivado && (ayer.estado === "fallo" || (h.frecuencia.tipo === "semana" && ayer.estado === "libre"));
   const semanal = h.frecuencia.tipo === "semana" ? ` · ${h.semana_hechos}/${h.semana_pide ?? h.frecuencia.veces} esta semana` : "";
-  return `<div class="card cd-h${hecho ? " hecho" : ""}${h.archivado ? " archivado" : ""}">
-    <button class="cd-check ${hecho || ""}" data-acc="marcar" data-id="${h.id}" title="${hecho ? "Desmarcar" : "Marcar como hecho"}" aria-label="${hecho ? "Desmarcar" : "Marcar"} ${esc(h.nombre)}"${h.archivado ? " disabled" : ""}>${hecho ? ico("check") : ""}</button>
+  const neg = h.tipo === "negativo";
+  const pctMeta = h.meta ? Math.min(100, Math.round(100 * h.cantidad_hoy / h.meta)) : 0;
+  const meta = h.meta && !h.archivado ? `<div class="cd-meta">
+      <button class="cd-meta-btn" data-acc="cant" data-id="${h.id}" data-n="-1" aria-label="Restar 1">−</button>
+      <div class="cd-meta-txt"><b>${h.cantidad_hoy}</b> / ${h.meta} ${esc(h.unidad || "")}<span class="cd-barra fina"><i style="width:${pctMeta}%"></i></span></div>
+      <button class="cd-meta-btn" data-acc="cant" data-id="${h.id}" data-n="1" aria-label="Sumar 1">+1</button>
+      ${h.meta >= 10 ? `<button class="cd-meta-btn" data-acc="cant" data-id="${h.id}" data-n="${h.meta >= 50 ? 10 : 5}">+${h.meta >= 50 ? 10 : 5}</button>` : ""}
+    </div>` : "";
+  return `<div class="card cd-h${hecho ? " hecho" : ""}${h.archivado ? " archivado" : ""}${neg ? " negativo" : ""}${h.recaida_hoy ? " recaida" : ""}">
+    <button class="cd-check ${hecho || ""}" data-acc="marcar" data-id="${h.id}" title="${hecho ? "Desmarcar" : neg ? "Hoy lo evité" : "Marcar como hecho"}" aria-label="${hecho ? "Desmarcar" : neg ? "Hoy evité" : "Marcar"} ${esc(h.nombre)}"${h.archivado || h.recaida_hoy ? " disabled" : ""}>${hecho ? ico("check") : h.recaida_hoy ? "✕" : ""}</button>
     <div class="cd-h-cuerpo">
-      <div class="cd-h-tit"><strong>${esc(h.nombre)}</strong>${h.racha > 0 ? `<span class="cd-racha">🔥 ${h.racha}</span>` : ""}${hecho === "minimo" ? `<span class="cd-tag">mínimo</span>` : ""}</div>
+      <div class="cd-h-tit">${neg ? `<span class="cd-tag dejar">Dejar</span>` : ""}<strong>${esc(h.nombre)}</strong>${h.racha > 0 ? `<span class="cd-racha">🔥 ${h.racha}</span>` : ""}${hecho === "minimo" ? `<span class="cd-tag">mínimo</span>` : ""}</div>
       <div class="cd-h-meta">${c.icono} ${esc(c.corto)} · +${h.xp} XP · +${h.monedas} 🪙 · ${esc(h.frecuencia_txt)}${semanal}</div>
       ${h.cuando ? `<div class="cd-h-cuando">⏰ ${esc(h.cuando)}</div>` : ""}
+      ${meta}
+      ${h.recaida_hoy ? `<div class="cd-aviso recaida">Hoy caíste. No pasa nada: mañana empiezas de nuevo. <button class="chip" data-acc="recaida-x" data-id="${h.id}">Fue un error</button></div>` : ""}
+      ${neg && !hecho && !h.recaida_hoy && !h.archivado ? `<div class="cd-h-neg">Toca el círculo cuando termines el día sin caer.</div>` : ""}
       ${h.descanso_hoy ? `<div class="cd-aviso descanso">😴 Hoy es tu día de descanso: esta racha no se rompe.</div>` : ""}
       ${h.racha_salvable && !hecho ? `<div class="cd-aviso">🛡️ Márcalo hoy y un escudo salva tu racha de ${h.racha_salvable}.</div>` : ""}
       <div class="cd-h-acc">
-        ${!hecho && h.minimo && !h.archivado ? `<button class="chip" data-acc="minimo" data-id="${h.id}">Solo el mínimo: ${esc(h.minimo)}</button>` : ""}
+        ${neg && !h.recaida_hoy && !h.archivado ? `<button class="chip peligro" data-acc="recaida" data-id="${h.id}">Caí hoy</button>` : ""}
+        ${!hecho && h.minimo && !h.archivado && !neg ? `<button class="chip" data-acc="minimo" data-id="${h.id}">Solo el mínimo: ${esc(h.minimo)}</button>` : ""}
         ${puedeAyer ? `<button class="chip" data-acc="ayer" data-id="${h.id}">Lo hice ayer</button>` : ""}
         <details class="cd-mas"><summary class="chip" aria-label="Más opciones">···</summary><div>
           ${h.archivado ? "" : `<button class="chip" data-acc="editar" data-id="${h.id}">Editar</button>`}
@@ -503,7 +530,7 @@ function vistaHabitos() {
   if (!lista.length) {
     vacio = cdFiltroH === "archivados" ? `<p class="vacio">No tienes hábitos archivados.</p>`
       : activos.length ? `<p class="vacio">Hoy no te toca ningún hábito. Mira «Todos» o las misiones del día.</p>`
-        : `<div class="card cd-vacio">${ORI}<div><strong>Empieza con uno pequeño</strong><p>Crea tu primer hábito aquí o pídeselo a Claude en tu chat de Orga: «créame el hábito leer 10 páginas después de cenar».</p></div></div>`;
+        : `<div class="card cd-vacio">${oriSvg()}<div><strong>Empieza con uno pequeño</strong><p>Crea tu primer hábito aquí o pídeselo a Claude en tu chat de Orga: «créame el hábito leer 10 páginas después de cenar».</p></div></div>`;
   }
   return `<div class="cd-barra-sup">
       <div class="filtros" role="group" aria-label="Filtrar hábitos">
@@ -520,6 +547,14 @@ function vistaHabitos() {
         <div class="cd-fila">
           <label>Categoría<select name="categoria">${selectCategorias(ed ? ed.categoria : "aprendizaje")}</select></label>
           <label>Dificultad<select name="dificultad">${selectDificultad(ed ? ed.dificultad : "media")}</select></label>
+        </div>
+        <div class="cd-fila">
+          <label>¿Qué quieres?<select name="clase"><option value="positivo"${ed && ed.tipo === "negativo" ? "" : " selected"}>Construir un hábito</option><option value="negativo"${ed && ed.tipo === "negativo" ? " selected" : ""}>Dejar algo (ej. no fumar)</option></select></label>
+          <label data-meta>¿Cómo lo mides?<select name="mide"><option value="sino"${ed && ed.meta ? "" : " selected"}>Hecho / no hecho</option><option value="cantidad"${ed && ed.meta ? " selected" : ""}>Con una cantidad</option></select></label>
+        </div>
+        <div class="cd-fila" data-cantidad${ed && ed.meta ? "" : " hidden"}>
+          <label>Meta diaria<input type="number" name="meta" min="2" max="100000" value="${ed && ed.meta ? ed.meta : 20}"></label>
+          <label>Unidad<input type="text" name="unidad" maxlength="20" placeholder="páginas, vasos, km…" value="${ed ? esc(ed.unidad || "") : ""}"></label>
         </div>
         <label>¿Cada cuánto?<select name="tipo">${opt("diario", "Cada día")}${opt("dias", "Algunos días")}${opt("semana", "Unas veces por semana")}</select></label>
         <div class="cd-dias" data-ver="dias"${fr.tipo === "dias" ? "" : " hidden"}>${dias}</div>
@@ -639,6 +674,8 @@ function vistaLogros() {
     <div class="card"><div class="card-head"><h2>Tus últimas 12 semanas</h2><span class="sub">XP por día</span></div>
       <div class="cd-calor">${celdas}</div>
       <div class="cd-leyenda">Menos <i class="c0"></i><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i> Más</div></div>
+    ${tarjetaEfectividad()}
+    ${tarjetaCompanero()}
     <h2 class="cd-h2">Colección de estatuas <small>${(juego.estatuas || []).length} ganadas</small></h2>
     ${(juego.estatuas || []).length ? `<div class="cd-estatuas">${juego.estatuas.map((e) => `<div class="card cd-estatua"><span>${e.icono}</span><strong>${esc(e.nombre)}</strong><small>${esc(e.motivo)} · ${esc(fechaCorta(e.fecha))}</small></div>`).join("")}</div>`
       : `<p class="vacio">Se ganan completando la semana temática, con rachas de 30, 100 y 365 días, y en el adviento.</p>`}
@@ -647,6 +684,131 @@ function vistaLogros() {
     <h2 class="cd-h2">Logros <small>${juego.logros.filter((l) => l.fecha).length} de ${juego.logros.length}</small></h2>
     <div class="cd-logros">${logros}</div>
     ${hist ? `<div class="card"><div class="card-head"><h2>Lo último que ganaste</h2></div><ul class="cd-hist">${hist}</ul></div>` : ""}`;
+}
+
+function tarjetaCompanero() {
+  const e = juego.mascota_etapa;
+  if (!e) return "";
+  const nombres = ["Semilla", "Explorador", "Guardián", "Leyenda"];
+  const pasos = nombres.map((n, i) => `<span class="${i <= e.indice ? "ok" : ""}${i === e.indice ? " actual" : ""}">${n}</span>`).join("<i></i>");
+  return `<div class="card cd-companero">${oriSvg()}<div><small>Tu compañero</small><strong>${esc(juego.mascota_nombre)} · ${esc(e.nombre)}</strong>
+      <p>${esc(e.desc)} ${e.siguiente ? `Evoluciona a <b>${esc(e.siguiente)}</b> en el nivel ${e.nivel_siguiente}.` : "¡Llegó a su forma final!"}</p>
+      <div class="cd-etapas">${pasos}</div></div></div>`;
+}
+
+function tarjetaEfectividad() {
+  const datos = (juego.efectividad || {})[cdEf] || {};
+  const cats = Object.keys(juego.categorias);
+  const cx = 130, cy = 118, R = 84;
+  const punto = (i, r) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / cats.length;
+    return [+(cx + r * Math.cos(a)).toFixed(1), +(cy + r * Math.sin(a)).toFixed(1)];
+  };
+  let svg = `<svg class="cd-radar" viewBox="0 0 260 240" role="img" aria-label="Efectividad por área">`;
+  [0.25, 0.5, 0.75, 1].forEach((f) => { svg += `<polygon points="${cats.map((_, i) => punto(i, R * f).join(",")).join(" ")}" fill="none" stroke="rgba(11,34,51,.12)"/>`; });
+  cats.forEach((c, i) => {
+    const [x, y] = punto(i, R), [lx, ly] = punto(i, R + 18);
+    svg += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(11,34,51,.1)"/>`;
+    const v = datos[c];
+    svg += `<text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="10.5" fill="#4a6272">${juego.categorias[c].icono} ${esc(juego.categorias[c].corto)}${v === null || v === undefined ? "" : ` ${v}%`}</text>`;
+  });
+  const pts = cats.map((c, i) => punto(i, R * ((datos[c] || 0) / 100)).join(",")).join(" ");
+  svg += `<polygon points="${pts}" fill="rgba(16,185,129,.28)" stroke="#059669" stroke-width="2" stroke-linejoin="round"/>`;
+  cats.forEach((c, i) => { if (datos[c] !== null && datos[c] !== undefined) { const [x, y] = punto(i, R * (datos[c] / 100)); svg += `<circle cx="${x}" cy="${y}" r="3.2" fill="#059669"/>`; } });
+  svg += "</svg>";
+  const vals = Object.values(datos).filter((v) => v !== null && v !== undefined);
+  const prom = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+  return `<div class="card cd-efect"><div class="card-head"><h2>Efectividad por área</h2>
+      <div class="filtros" role="group" aria-label="Periodo"><button class="chip${cdEf === "7" ? " on" : ""}" data-acc="ef" data-f="7">7 días</button><button class="chip${cdEf === "30" ? " on" : ""}" data-acc="ef" data-f="30">30 días</button></div></div>
+    <div class="cd-efect-cuerpo">${svg}<div class="cd-efect-txt">${prom === null ? "<p>Aún no hay datos: marca tus hábitos unos días y aquí verás en qué áreas eres más constante.</p>"
+      : `<b>${prom}%</b><small>de cumplimiento promedio</small><p>Es el porcentaje de días en que cumpliste tus hábitos de cada área. Las áreas sin hábitos no se cuentan.</p>`}</div></div></div>`;
+}
+
+// ---------------------------------------------------------------- rutina del día
+
+const R_ICONO = { tarea: "✅", habito: "🔁", evento: "📅", pausa: "☕", comida: "🍽️", estudio: "📚", libre: "⭐" };
+const R_NOMBRE = { tarea: "Tarea", habito: "Hábito", evento: "Evento", pausa: "Pausa", comida: "Comida", estudio: "Estudio", libre: "Libre" };
+
+async function cargarRutina() {
+  if (cdCargandoRutina) return;
+  cdCargandoRutina = true;
+  try { cdRutina = await api(`/api/rutina?fecha=${cdRutinaDia}`); }
+  catch (e) { cdRutina = { error: e.message }; }
+  cdCargandoRutina = false;
+  if (cdTab === "rutina") pintarCiudad();
+}
+
+async function accionRutina(ruta, cuerpo) {
+  try {
+    const r = await api(ruta, { fecha: cdRutinaDia, ...cuerpo });
+    cdRutina = r.vista; juego = r.estado; guardar("juego", juego);
+    pintarCiudad();
+    celebrar(r.res);
+    return r.res || {};
+  } catch (e) { toast(e.message); return null; }
+}
+
+function vistaRutina() {
+  const v = cdRutina;
+  if (v && v.error) return `<div class="card cd-r-vacia"><p>No pude cargar tu rutina: ${esc(v.error)}</p><button class="btn chico" data-acc="r-dia" data-f="${cdRutinaDia}">Reintentar</button></div>`;
+  const dias = `<div class="filtros cd-r-dias" role="group" aria-label="Día">
+      <button class="chip${cdRutinaDia === "hoy" ? " on" : ""}" data-acc="r-dia" data-f="hoy">Hoy</button>
+      <button class="chip${cdRutinaDia === "manana" ? " on" : ""}" data-acc="r-dia" data-f="manana">Mañana</button></div>`;
+  if (!v || (cdRutinaDia === "hoy" ? v.fecha !== juego.hoy : v.fecha === juego.hoy)) {
+    if (!cdCargandoRutina) setTimeout(cargarRutina, 0);
+    return `${dias}<p class="vacio">Cargando tu rutina…</p>`;
+  }
+  const r = v.rutina, av = v.avance;
+  const opciones = `<details class="cd-r-opc"><summary>Ajustar horario</summary><div class="cd-r-opc-cuerpo">
+      <label>Desde<input type="time" name="desde" value="${r ? r.desde || "" : ""}"></label>
+      <label>Hasta<input type="time" name="hasta" value="${r ? r.hasta || "22:00" : "22:00"}"></label>
+      <label>Máx. tareas<input type="number" name="max_tareas" min="1" max="12" value="6"></label>
+      <label>Min. por tarea<input type="number" name="minutos" min="20" max="120" step="5" value="45"></label></div></details>`;
+  if (!r) {
+    return `${dias}<form class="card cd-r-vacia" data-form="rutina">
+      <div class="cd-r-hero">${oriSvg()}<div><h2>Tu rutina ${cdRutinaDia === "hoy" ? "de hoy" : "de mañana"}</h2>
+        <p>Armo tu día por horas con tus <b>tareas pendientes de Google Tasks</b> (primero lo vencido y lo que vence pronto), tus <b>eventos</b> del calendario y tus <b>hábitos</b>. Le pongo almuerzo, cena y pausas. Tú solo vas marcando lo que cumples.</p>
+        ${v.google ? "" : `<p class="cd-r-aviso">Orga no está conectado a Google: por ahora solo usaré tus hábitos. Conéctalo entrando a Orga.</p>`}</div></div>
+      ${opciones}
+      <button class="btn" type="submit">🗓️ Crear mi rutina</button>
+      <small class="sub">También puedes pedírsela a Claude en tu chat: «ármame una rutina para hoy con mis tareas».</small>
+    </form>`;
+  }
+  const pct = av.total ? Math.round(100 * av.hechos / av.total) : 0;
+  const esHoy = v.fecha === v.hoy;
+  const ahora = v.hora;
+  let siguiente = null;
+  const filas = r.bloques.map((b) => {
+    const actual = esHoy && b.inicio <= ahora && ahora < b.fin;
+    if (esHoy && !b.hecho && !siguiente && b.fin > ahora && !["comida", "pausa", "evento"].includes(b.tipo)) siguiente = b;
+    const pasado = esHoy && b.fin <= ahora && !b.hecho;
+    return `<div class="cd-r-fila t-${b.tipo}${b.hecho ? " hecho" : ""}${actual ? " ahora" : ""}${pasado ? " pasado" : ""}">
+      <div class="cd-r-hora"><b>${b.inicio}</b><small>${b.fin}</small></div>
+      <div class="card cd-r-bloque">
+        <button class="cd-check ${b.hecho ? "completo" : ""}" data-acc="r-marcar" data-id="${b.id}" aria-label="${b.hecho ? "Desmarcar" : "Cumplido"}: ${esc(b.titulo)}"${!esHoy && v.fecha > v.hoy ? " disabled" : ""}>${b.hecho ? ico("check") : ""}</button>
+        <div class="cd-r-txt"><div class="cd-r-tit"><span>${R_ICONO[b.tipo] || "⭐"}</span><strong>${esc(b.titulo)}</strong>${actual ? `<span class="cd-tag ahora">Ahora</span>` : ""}</div>
+          <small>${R_NOMBRE[b.tipo] || ""}${b.lista ? " · " + esc(b.lista) : ""}${b.nota ? " · " + esc(b.nota) : ""}</small></div>
+        <button class="icon-btn cd-x" data-acc="r-quitar" data-id="${b.id}" title="Quitar de la rutina" aria-label="Quitar ${esc(b.titulo)}">${ico("x")}</button>
+      </div></div>`;
+  }).join("");
+  return `${dias}
+    <div class="card cd-r-cab">
+      <div class="cd-anillo" style="--p:${pct}"><b>${pct}%</b></div>
+      <div class="cd-r-cab-txt"><small>Rutina ${esHoy ? "de hoy" : "del " + esc(fechaCorta(v.fecha))} · ${av.hechos} de ${av.total} cumplidos</small>
+        <strong>${av.completa ? "¡Día cumplido! 🎉" : siguiente ? `Sigue: ${esc(siguiente.titulo)} (${siguiente.inicio})` : esc(r.resumen)}</strong>
+        <p>${siguiente || av.completa ? esc(r.resumen) : "Marca cada bloque cuando lo cumplas."}${r.aviso ? ` <span class="cd-r-aviso">${esc(r.aviso)}</span>` : ""}</p>
+        <span class="cd-barra"><i style="width:${pct}%"></i></span></div>
+    </div>
+    <div class="cd-r-lista">${filas || `<p class="vacio">La rutina quedó vacía.</p>`}</div>
+    <form class="card cd-r-acc" data-form="rutina">
+      ${opciones}
+      <div class="cd-r-botones">
+        <button class="btn sec" type="submit">↻ Rehacer con mis tareas</button>
+        <button class="btn sec" type="button" data-acc="r-calendario"${v.permisos && v.permisos.calendar === false ? " disabled title=\"Google Calendar está bloqueado con el candado de Orga\"" : ""}>📅 Poner en Google Calendar</button>
+        <button class="chip peligro" type="button" data-acc="r-borrar">Borrar rutina</button>
+      </div>
+      <small class="sub">Al marcar una tarea se completa también en Google Tasks; al marcar un hábito suma a tu ciudad. Cumplir todo: +40 XP y +25 monedas.</small>
+    </form>`;
 }
 
 // ---------------------------------------------------------------- tienda
@@ -706,12 +868,13 @@ function vistaAprende() {
   const b = e.target.closest("[data-t]");
   if (!b) return;
   cdTab = b.dataset.t; guardar("cd-tab", cdTab);
+  if (cdTab === "rutina") cdRutina = null;
   pintarCiudad();
   window.scrollTo({ top: 0 });
 }));
 if ($("#mc-recargar")) $("#mc-recargar").onclick = () => { toast("Actualizando…"); cargarCiudad(); };
 // al volver a la app (por ejemplo, al día siguiente) se actualiza sola
-document.addEventListener("visibilitychange", () => { if (!document.hidden) cargarCiudad(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { cargarCiudad(); if (cdTab === "rutina") cargarRutina(); } });
 
 $("#cd-cuerpo").addEventListener("click", async (e) => {
   const lote = e.target.closest(".cd-lote");
@@ -726,6 +889,8 @@ $("#cd-cuerpo").addEventListener("click", async (e) => {
   if (acc === "ir") { cdTab = b.dataset.t; guardar("cd-tab", cdTab); pintarCiudad(); window.scrollTo({ top: 0 }); return; }
   if (acc === "editar") { cdEditar = id; pintarCiudad(); const f = $(".cd-form.editando"); if (f) f.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if (acc === "cancelar-ed") { cdEditar = null; pintarCiudad(); return; }
+  if (acc === "ef") { cdEf = b.dataset.f; guardar("cd-ef", cdEf); pintarCiudad(); return; }
+  if (acc === "r-dia") { cdRutinaDia = b.dataset.f; guardar("cd-rutina-dia", cdRutinaDia); cdRutina = null; pintarCiudad(); return; }
   if (acc === "animo") { cdAnimo = b.dataset.n; $$(".cd-cara").forEach((x) => x.classList.toggle("on", x === b)); return; }
   if (acc === "diario-editar") { cdDiarioEditar = true; cdAnimo = null; pintarCiudad(); return; }
   if (acc === "diario-cancelar") { cdDiarioEditar = false; cdAnimo = null; pintarCiudad(); return; }
@@ -772,6 +937,25 @@ $("#cd-cuerpo").addEventListener("click", async (e) => {
   } else if (acc === "adviento") {
     const r = await accionJuego("/api/juego/adviento", { dia: Number(b.dataset.n) });
     if (r && r.mensaje && !r.regalo) fiesta(`🎄 Ventana ${b.dataset.n}`, r.mensaje.replace(/^Ventana \d+: /, ""));
+  } else if (acc === "cant") {
+    const r = await accionJuego(ruta(id) + "/cantidad", { cantidad: Number(b.dataset.n) });
+    if (r && r.mensaje && !r.xp) toast(r.mensaje);
+  } else if (acc === "recaida" || acc === "recaida-x") {
+    if (acc === "recaida" && !confirm(`¿Caíste hoy en «${h.nombre}»? Se corta la racha de este hábito, pero no pierdes lo ganado.`)) { b.disabled = false; return; }
+    const r = await accionJuego(ruta(id) + "/recaida", { deshacer: acc === "recaida-x" });
+    if (r && r.mensaje) toast(r.mensaje);
+  } else if (acc === "r-marcar") {
+    const bl = cdRutina.rutina.bloques.find((x) => x.id === id);
+    const r = await accionRutina("/api/rutina/bloque", { id, hecho: !bl.hecho });
+    if (r && r.mensaje && !r.rutina_completa) toast(r.mensaje);
+  } else if (acc === "r-quitar") {
+    await accionRutina("/api/rutina/bloque", { id, quitar: true });
+  } else if (acc === "r-calendario") {
+    const r = await accionRutina("/api/rutina/calendario", {});
+    if (r && r.mensaje) toast(r.mensaje);
+  } else if (acc === "r-borrar") {
+    if (confirm("¿Borrar la rutina de este día?")) { const r = await accionRutina("/api/rutina/borrar", {}); if (r) toast("Rutina borrada"); }
+    else b.disabled = false;
   } else if (acc === "nombre-ori") {
     const nombre = prompt("¿Cómo quieres llamar a tu compañero?", juego.mascota_nombre || "Ori");
     if (nombre && nombre.trim()) { const r = await accionJuego("/api/juego/ajustes", { mascota: nombre.trim() }); if (r && r.mensaje) toast(r.mensaje); }
@@ -780,6 +964,12 @@ $("#cd-cuerpo").addEventListener("click", async (e) => {
 });
 
 $("#cd-cuerpo").addEventListener("change", (e) => {
+  if (e.target.name === "mide" || e.target.name === "clase") {
+    const form = e.target.form;
+    const neg = form.clase.value === "negativo";
+    form.querySelector("[data-meta]").hidden = neg;
+    form.querySelector("[data-cantidad]").hidden = neg || form.mide.value !== "cantidad";
+  }
   if (e.target.name === "tipo") {
     const form = e.target.form;
     form.querySelectorAll("[data-ver]").forEach((el) => { el.hidden = el.dataset.ver !== e.target.value; });
@@ -804,7 +994,9 @@ $("#cd-cuerpo").addEventListener("submit", async (e) => {
     const r = await accionJuego("/api/juego/habitos", {
       ...(editando ? { id: editando } : {}),
       nombre: fd.get("nombre"), categoria: fd.get("categoria"), dificultad: fd.get("dificultad"),
-      frecuencia, cuando: fd.get("cuando"), minimo: fd.get("minimo"),
+      frecuencia, cuando: fd.get("cuando"), minimo: fd.get("minimo"), tipo: fd.get("clase") || "positivo",
+      meta: fd.get("clase") !== "negativo" && fd.get("mide") === "cantidad" ? Number(fd.get("meta") || 0) : 0,
+      unidad: fd.get("unidad") || "",
     });
     if (r && editando) { toast("Cambios guardados"); cdEditar = null; pintarCiudad(); }
     else if (r) { toast("Hábito creado"); cdFiltroH = "todos"; guardar("cd-filtro-h", cdFiltroH); pintarCiudad(); }
@@ -814,6 +1006,14 @@ $("#cd-cuerpo").addEventListener("submit", async (e) => {
   } else if (tipo === "recompensa") {
     const r = await accionJuego("/api/juego/recompensas", { nombre: fd.get("nombre"), costo: Number(fd.get("costo")) });
     if (r) toast("Recompensa agregada a la tienda");
+  } else if (tipo === "rutina") {
+    if (cdRutina && cdRutina.rutina && !confirm("Se va a rehacer la rutina de este día con tus tareas actuales. ¿Seguimos?")) { boton.disabled = false; return; }
+    boton.textContent = "Armando tu día…";
+    const r = await accionRutina("/api/rutina/crear", {
+      desde: fd.get("desde") || "", hasta: fd.get("hasta") || "22:00",
+      max_tareas: Number(fd.get("max_tareas") || 6), minutos: Number(fd.get("minutos") || 45),
+    });
+    if (r) toast(cdRutina && cdRutina.rutina && cdRutina.rutina.aviso ? cdRutina.rutina.aviso : "¡Listo! Esta es tu rutina");
   } else if (tipo === "diario") {
     const animo = cdAnimo || (juego.diario_hoy && juego.diario_hoy.animo);
     if (!animo) { toast("Elige una carita"); boton.disabled = false; return; }

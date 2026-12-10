@@ -28,6 +28,7 @@ from .agente import Agente, ErrorIA, Metas, gemini_disponible, hablar, motivacio
 from .planificador import DIAS, construir_contexto, conversar, generar_plan, plan_sin_ia
 from .estudio import ErrorEstudio, PlanEstudio
 from .juego import ErrorJuego, Juego
+from .rutina import TIPOS as TIPOS_RUTINA, ErrorRutina, Rutinas, armar as armar_rutina
 
 EN_SERVIDOR = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("EN_SERVIDOR"))
 if not EN_SERVIDOR:
@@ -678,6 +679,187 @@ def api_juego_adviento():
 @requiere_login
 def api_juego_ajustes():
     return _juego(lambda: juego.ajustes(request.json or {}))
+
+
+@app.post("/api/juego/habitos/<habito_id>/cantidad")
+@requiere_login
+def api_juego_cantidad(habito_id):
+    d = request.json or {}
+    return _juego(lambda: juego.registrar_cantidad(habito_id, ahora().date(), d.get("cantidad"), d.get("sumar", True) is not False, d.get("dia")))
+
+
+@app.post("/api/juego/habitos/<habito_id>/recaida")
+@requiere_login
+def api_juego_recaida(habito_id):
+    return _juego(lambda: juego.recaida(habito_id, ahora().date(), bool((request.json or {}).get("deshacer"))))
+
+
+# ---------------------------------------------------------------- rutina del día (Mi Ciudad)
+
+rutinas = Rutinas(cfg.carpeta_datos)
+
+
+def fecha_rutina(valor) -> date:
+    hoy = ahora().date()
+    t = str(valor or "").strip().lower()
+    if t in ("", "hoy"):
+        return hoy
+    if t in ("manana", "mañana"):
+        return hoy + timedelta(days=1)
+    try:
+        d = date.fromisoformat(t)
+    except ValueError:
+        raise ErrorRutina("La fecha debe ser «hoy», «mañana» o AAAA-MM-DD.") from None
+    if not hoy - timedelta(days=7) <= d <= hoy + timedelta(days=14):
+        raise ErrorRutina("La rutina se arma para hoy o hasta 14 días adelante.")
+    return d
+
+
+def rutina_crear(dia: date, opciones: dict) -> dict:
+    """Arma la rutina con las tareas de Google Tasks, los eventos y los hábitos de ese día."""
+    tareas, eventos, aviso = [], [], ""
+    try:
+        g = google()
+        tareas = g.tareas_pendientes()
+        eventos = g.eventos_del_dia(dia)
+    except PermissionError:
+        aviso = "Orga no está conectado a Google: armé la rutina solo con tus hábitos. Conéctalo en Orga para sumar tus tareas."
+    except (HttpError, RefreshError, OSError):
+        aviso = "No pude leer Google ahora: armé la rutina solo con tus hábitos."
+    r = armar_rutina(dia, ahora(), tareas, eventos, juego.habitos_para(dia, ahora().date()), opciones)
+    if aviso:
+        r["aviso"] = aviso
+    return rutinas.guardar(dia, r, "auto")
+
+
+def rutina_marcar(dia: date, bloque_id: str, hecho: bool = True) -> dict:
+    """Marca un bloque. Si es una tarea, la completa en Google Tasks; si es un hábito, lo marca en Mi Ciudad."""
+    hoy = ahora().date()
+    if dia > hoy and hecho:
+        raise ErrorRutina("No puedes cumplir bloques de un día que aún no llega.")
+    r, b = rutinas.marcar(dia, bloque_id, hecho)
+    res = {"xp": 0, "monedas": 0, "logros": [], "mensaje": ("Bloque cumplido: " if hecho else "Bloque desmarcado: ") + b["titulo"]}
+    if b["tipo"] == "tarea" and b.get("ref") and ":" in b["ref"]:
+        lista_id, tarea_id = b["ref"].split(":", 1)
+        try:
+            g = google()
+            (g.completar_tarea_id if hecho else g.reabrir_tarea)(lista_id, tarea_id)
+            res["mensaje"] += " (también en Google Tasks)."
+        except EscrituraDesactivada:
+            res["mensaje"] += " (Google Tasks está bloqueado con el candado: no la cambié allá)."
+        except (PermissionError, HttpError, RefreshError, OSError):
+            res["mensaje"] += " (no pude cambiarla en Google Tasks ahora)."
+        if hecho:
+            res = {**(juego.actividad("tarea", b["ref"], hoy, b["titulo"]) or res), "mensaje": res["mensaje"]}
+    elif b["tipo"] == "habito" and b.get("ref") and dia >= hoy - timedelta(days=1):
+        try:
+            m = juego.marcar_habito(b["ref"], hoy, dia.isoformat(), "completo", deshacer=not hecho)
+            res = {**m, "mensaje": res["mensaje"] + ". " + m.get("mensaje", "")}
+        except ErrorJuego:
+            pass
+    if hecho and Rutinas.avance(r)["completa"] and dia <= hoy:
+        extra = juego.premio_rutina(hoy, dia.isoformat())
+        if extra:
+            res["xp"] = res.get("xp", 0) + extra["xp"]
+            res["monedas"] = res.get("monedas", 0) + extra["monedas"]
+            res["logros"] = res.get("logros", []) + extra.get("logros", [])
+            res["rutina_completa"] = True
+            res["mensaje"] += " ¡Rutina del día cumplida! +40 XP y +25 monedas."
+    return res
+
+
+def rutina_calendario(dia: date) -> str:
+    r = rutinas.del_dia(dia)
+    if not r:
+        raise ErrorRutina("No hay rutina para ese día.")
+    g = google()
+    for eid in r.get("calendario", []):
+        try:
+            g.borrar_evento_organizador(eid)
+        except (HttpError, EscrituraDesactivada):
+            pass
+    ids = []
+    for b in r["bloques"]:
+        if b["tipo"] in ("evento", "comida"):
+            continue
+        ini = datetime.combine(dia, datetime.strptime(b["inicio"], "%H:%M").time(), cfg.zona)
+        fin = datetime.combine(dia, datetime.strptime(b["fin"], "%H:%M").time(), cfg.zona)
+        ids.append(g.crear_bloque(f"{TIPOS_RUTINA.get(b['tipo'], '')} {b['titulo']}".strip(), ini, fin, "Rutina de Mi Ciudad"))
+    rutinas.poner_calendario_ids(dia, ids)
+    return f"Puse {len(ids)} bloques de la rutina en tu Google Calendar."
+
+
+def _vista_rutina(dia: date) -> dict:
+    r = rutinas.del_dia(dia)
+    return {"fecha": dia.isoformat(), "rutina": r, "avance": Rutinas.avance(r), "hoy": ahora().date().isoformat(),
+            "hora": ahora().strftime("%H:%M"), "permisos": leer_permisos(cfg), "google": credenciales_google() is not None}
+
+
+def _rutina(fn, dia: date):
+    try:
+        res = fn()
+    except (ErrorRutina, ErrorJuego) as e:
+        return jsonify(error=str(e)), 400
+    except EscrituraDesactivada as e:
+        return jsonify(error=str(e)), 403
+    except PermissionError:
+        return jsonify(error="Orga no está conectado a Google. Conéctalo desde Orga."), 400
+    return jsonify(res=res, vista=_vista_rutina(dia), estado=juego.estado(ahora()))
+
+
+@app.get("/api/rutina")
+@requiere_login
+def api_rutina():
+    try:
+        return jsonify(_vista_rutina(fecha_rutina(request.args.get("fecha"))))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+
+
+@app.post("/api/rutina/crear")
+@requiere_login
+def api_rutina_crear():
+    d = request.json or {}
+    try:
+        dia = fecha_rutina(d.get("fecha"))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+    return _rutina(lambda: rutina_crear(dia, d), dia)
+
+
+@app.post("/api/rutina/bloque")
+@requiere_login
+def api_rutina_bloque():
+    d = request.json or {}
+    try:
+        dia = fecha_rutina(d.get("fecha"))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+    if d.get("quitar"):
+        return _rutina(lambda: rutinas.quitar(dia, str(d.get("id") or "")) and {"mensaje": "Bloque quitado."}, dia)
+    return _rutina(lambda: rutina_marcar(dia, str(d.get("id") or ""), d.get("hecho", True) is not False), dia)
+
+
+@app.post("/api/rutina/calendario")
+@requiere_login
+def api_rutina_calendario():
+    d = request.json or {}
+    try:
+        dia = fecha_rutina(d.get("fecha"))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+    return _rutina(lambda: {"mensaje": rutina_calendario(dia)}, dia)
+
+
+@app.post("/api/rutina/borrar")
+@requiere_login
+def api_rutina_borrar():
+    d = request.json or {}
+    try:
+        dia = fecha_rutina(d.get("fecha"))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+    return _rutina(lambda: rutinas.borrar(dia) and {"mensaje": "Rutina borrada."} or {"mensaje": "No había rutina."}, dia)
 
 
 @app.post("/api/juego/enfoque")

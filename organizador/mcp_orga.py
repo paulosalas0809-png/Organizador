@@ -645,7 +645,8 @@ def ver_mi_ciudad(_: dict) -> str:
 
 def crear_habito(a: dict) -> str:
     w = _w()
-    h, _ = _juego_llamar(lambda: w.juego.guardar_habito({k: a.get(k) for k in ("nombre", "categoria", "dificultad", "frecuencia", "cuando", "minimo")},
+    h, _ = _juego_llamar(lambda: w.juego.guardar_habito({k: a.get(k) for k in ("nombre", "categoria", "dificultad", "frecuencia", "cuando", "minimo",
+                                                                                "meta", "unidad", "tipo")},
                                                          w.ahora().date()))
     from .juego import CATEGORIAS, NOMBRE_DIF, texto_frecuencia
     return (f"Hábito creado: «{h['nombre']}» ({CATEGORIAS[h['categoria']]['corto']}, {NOMBRE_DIF[h['dificultad']]}, "
@@ -655,7 +656,7 @@ def crear_habito(a: dict) -> str:
 
 def editar_habito(a: dict) -> str:
     w = _w()
-    datos = {k: a.get(k) for k in ("categoria", "dificultad", "frecuencia", "cuando", "minimo", "archivado", "nombre_nuevo")}
+    datos = {k: a.get(k) for k in ("categoria", "dificultad", "frecuencia", "cuando", "minimo", "archivado", "nombre_nuevo", "meta", "unidad", "tipo")}
     h, _ = _juego_llamar(lambda: w.juego.guardar_habito({"id": w.juego.habito(w.juego.cargar(), a.get("habito", ""))["id"], **datos},
                                                          w.ahora().date()))
     return f"Hábito actualizado: «{h['nombre']}»" + (" (archivado)" if h.get("archivado") else "") + f" (id={h['id']})."
@@ -817,6 +818,70 @@ def ver_coleccion(_: dict) -> str:
     return "Colección de estatuas:\n" + "\n".join(f"- {x['icono']} {x['nombre']} — {x['motivo']} ({x['fecha']})" for x in e["estatuas"])
 
 
+def registrar_cantidad(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.registrar_cantidad(a.get("habito", ""), w.ahora().date(), a.get("cantidad"),
+                                                           a.get("sumar", True) is not False, a.get("dia")))
+    return res["mensaje"] + _premio_txt(res)
+
+
+def anotar_recaida(a: dict) -> str:
+    w = _w()
+    return _juego_llamar(lambda: w.juego.recaida(a.get("habito", ""), w.ahora().date(), bool(a.get("deshacer"))))["mensaje"]
+
+
+def _rutina_llamar(fn):
+    from .rutina import ErrorRutina
+    from .juego import ErrorJuego
+    from .google_api import EscrituraDesactivada
+    try:
+        return fn()
+    except (ErrorRutina, ErrorJuego, EscrituraDesactivada) as e:
+        raise ErrorUsuario(str(e)) from None
+    except PermissionError:
+        raise ErrorUsuario("Orga no está conectado a Google. El usuario debe entrar a Orga y pulsar «Conectar Google».") from None
+
+
+def ver_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    return w.rutinas.texto(w.rutinas.del_dia(dia), dia)
+
+
+def crear_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    r = _rutina_llamar(lambda: w.rutina_crear(dia, {k: a.get(k) for k in ("desde", "hasta", "max_tareas", "minutos")}))
+    return (r.get("aviso", "") + "\n" if r.get("aviso") else "") + w.rutinas.texto(r, dia)
+
+
+def guardar_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    r = _rutina_llamar(lambda: w.rutinas.bloques_propios(dia, a.get("bloques"), str(a.get("resumen") or "")))
+    return "Rutina guardada.\n" + w.rutinas.texto(r, dia)
+
+
+def marcar_bloque_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    res = _rutina_llamar(lambda: w.rutina_marcar(dia, str(a.get("id", "")), a.get("hecho", True) is not False))
+    return res["mensaje"] + _premio_txt(res if a.get("hecho", True) is not False else None)
+
+
+def quitar_bloque_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    _rutina_llamar(lambda: w.rutinas.quitar(dia, str(a.get("id", ""))))
+    return "Bloque quitado de la rutina."
+
+
+def rutina_en_calendario(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    return _rutina_llamar(lambda: w.rutina_calendario(dia))
+
+
 def ciudad_ayuda(_: dict) -> str:
     return orga_ayuda({}, CIUDAD_NOMBRES - {"ciudad_ayuda", "ciudad_accion"})
 
@@ -976,11 +1041,16 @@ HERRAMIENTAS.update({
                       "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"], "description": "facil 10 XP, media 20 XP, dificil 30 XP"},
                       "frecuencia": _p("string", "«diario», «3 por semana» o días como «lun, mie, vie» (por defecto diario)"),
                       "cuando": _p("string", "Disparador: «Después de almorzar», «7:00 pm» (opcional)"),
-                      "minimo": _p("string", "Versión mínima para días difíciles, ej. «5 minutos» (opcional)")}, ["nombre"], ESCRITURA),
+                      "minimo": _p("string", "Versión mínima para días difíciles, ej. «5 minutos» (opcional)"),
+                      "meta": _p("integer", "Meta diaria de cantidad, ej. 20 (opcional; se cumple al llegar)"), "unidad": _p("string", "Unidad de la meta, ej. «páginas»"),
+                      "tipo": {"type": "string", "enum": ["positivo", "negativo"], "description": "negativo = hábito para dejar algo (marcar = hoy lo evitó)"}},
+                     ["nombre"], ESCRITURA),
     "editar_habito": (editar_habito, "Edita un hábito: nombre, categoría, dificultad, frecuencia, cuándo, mínimo, o lo archiva (archivado=true) / reactiva (false).",
                       {"habito": _p("string", "id o nombre del hábito"), "nombre_nuevo": _p("string", "Nuevo nombre"), "categoria": _p("string", _CAT),
                        "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"]}, "frecuencia": _p("string", "Igual que en crear_habito"),
-                       "cuando": _p("string", "Disparador"), "minimo": _p("string", "Versión mínima"), "archivado": _p("boolean", "true para archivar")},
+                       "cuando": _p("string", "Disparador"), "minimo": _p("string", "Versión mínima"), "archivado": _p("boolean", "true para archivar"),
+                       "meta": _p("integer", "Meta diaria (0 la quita)"), "unidad": _p("string", "Unidad de la meta"),
+                       "tipo": {"type": "string", "enum": ["positivo", "negativo"]}},
                       ["habito"], ESCRITURA),
     "borrar_habito": (borrar_habito, "Borra un hábito y su historial (mejor archivarlo). Requiere confirmado=true tras preguntar.",
                       {"habito": _p("string", "id o nombre"), "confirmado": _p("boolean", "true solo si el usuario ya confirmó")}, ["habito"],
@@ -1032,10 +1102,39 @@ HERRAMIENTAS.update({
                           ["nombre"], ESCRITURA),
     "ver_coleccion": (ver_coleccion, "Colección de estatuas ganadas (semanas temáticas, hitos de racha, adviento).", {}, [], SOLO_LECTURA),
 })
+_FECHA_R = _p("string", "«hoy» (por defecto), «mañana» o AAAA-MM-DD")
+HERRAMIENTAS.update({
+    "registrar_cantidad": (registrar_cantidad, "Hábitos con meta (ej. leer 20 páginas): suma lo que hizo hoy; al llegar a la meta se marca solo. sumar=false fija el total.",
+                           {"habito": _p("string", "id o nombre"), "cantidad": _p("number", "Cuánto hizo (ej. 8)"),
+                            "sumar": _p("boolean", "false para fijar el total en vez de sumar"), "dia": _p("string", "«hoy» o «ayer»")},
+                           ["habito", "cantidad"], ESCRITURA),
+    "anotar_recaida": (anotar_recaida, "Hábitos para dejar algo (tipo negativo): anota que hoy cayó (corta la racha, sin culpas). deshacer=true lo quita.",
+                       {"habito": _p("string", "id o nombre"), "deshacer": _p("boolean", "Quitar la recaída de hoy")}, ["habito"], ESCRITURA),
+    "ver_rutina": (ver_rutina, "La rutina del día (bloques con hora, tipo, id y si están cumplidos).", {"fecha": _FECHA_R}, [], SOLO_LECTURA),
+    "crear_rutina": (crear_rutina, "Arma automáticamente la rutina del día con las tareas pendientes de Google Tasks (por urgencia), los eventos del calendario, almuerzo, cena, pausas y los hábitos que tocan. Reemplaza la rutina de ese día.",
+                     {"fecha": _FECHA_R, "desde": _p("string", "Hora de inicio HH:MM (opcional)"), "hasta": _p("string", "Hora de fin HH:MM (por defecto 22:00)"),
+                      "max_tareas": _p("integer", "Máximo de tareas (por defecto 6)"), "minutos": _p("integer", "Minutos por bloque de tarea (por defecto 45)")},
+                     [], ESCRITURA),
+    "guardar_rutina": (guardar_rutina, "Guarda una rutina armada por ti (reemplaza la de ese día). Úsala cuando el usuario quiera una rutina a su medida; antes mira ver_tareas/ver_agenda o ver_mi_ciudad. tipo: tarea, habito, evento, pausa, comida, estudio o libre; ref opcional: «lista_id:tarea_id» para tareas de Google o id del hábito.",
+                       {"fecha": _FECHA_R, "resumen": _p("string", "Una frase que explique la rutina"),
+                        "bloques": {"type": "array", "description": "Bloques del día", "items": {"type": "object", "properties": {
+                            "inicio": _p("string", "HH:MM"), "fin": _p("string", "HH:MM"), "titulo": _p("string", "Qué hacer"),
+                            "tipo": _p("string", "tarea, habito, evento, pausa, comida, estudio o libre"), "nota": _p("string", "Detalle (opcional)"),
+                            "ref": _p("string", "Opcional")}, "required": ["inicio", "fin", "titulo"]}}},
+                       ["bloques"], ESCRITURA),
+    "marcar_bloque_rutina": (marcar_bloque_rutina, "Marca un bloque de la rutina como cumplido (o hecho=false para desmarcar). Si es una tarea la completa en Google Tasks; si es un hábito lo marca. Cumplir todos da +40 XP.",
+                             {"id": _p("string", "id del bloque (de ver_rutina) o su título"), "fecha": _FECHA_R, "hecho": _p("boolean", "false para desmarcar")},
+                             ["id"], ESCRITURA),
+    "quitar_bloque_rutina": (quitar_bloque_rutina, "Quita un bloque de la rutina.", {"id": _p("string", "id del bloque"), "fecha": _FECHA_R}, ["id"],
+                             {**ESCRITURA, "destructiveHint": True}),
+    "rutina_en_calendario": (rutina_en_calendario, "Pone los bloques de la rutina en Google Calendar (reemplaza los que puso antes para ese día).",
+                             {"fecha": _FECHA_R}, [], ESCRITURA),
+})
 # Solo en el conector de Mi Ciudad (el de Orga conserva las acciones básicas de hábitos)
 SOLO_CIUDAD = {"ver_logros", "ver_tienda", "comprar_en_tienda", "ver_aprende_hoy", "marcar_pildora_leida", "responder_cuestionario",
                "ciudad_ayuda", "ciudad_accion", "avisar_descanso", "escribir_diario", "ver_diario", "abrir_adviento", "ideas_habitos",
-               "nombrar_companero", "ver_coleccion"}
+               "nombrar_companero", "ver_coleccion", "registrar_cantidad", "anotar_recaida", "ver_rutina", "crear_rutina",
+               "guardar_rutina", "marcar_bloque_rutina", "quitar_bloque_rutina", "rutina_en_calendario"}
 CIUDAD_NOMBRES = {"ver_mi_ciudad", "crear_habito", "editar_habito", "borrar_habito", "marcar_habito", "crear_mision", "completar_mision",
                   "borrar_mision", "crear_recompensa"} | SOLO_CIUDAD
 ORGA_NOMBRES = set(HERRAMIENTAS) - SOLO_CIUDAD
@@ -1047,12 +1146,13 @@ INSTRUCCIONES_CIUDAD = (
     "(«después de…») y una versión mínima para días difíciles. Si un día cuesta, sugiere marcar el mínimo en vez de fallar. "
     "Pide confirmación antes de borrar o de comprar. Cada semana hay una semana temática con 5 misiones (ids tema-…): si las hace "
     "todas gana una estatua. Si avisa que un día no podrá, usa avisar_descanso para que no pierda sus rachas. Al final del día puedes "
-    "preguntarle cómo le fue y guardarlo con escribir_diario. Si no tienes una herramienta para algo, usa ciudad_ayuda y ciudad_accion. "
+    "preguntarle cómo le fue y guardarlo con escribir_diario. Para organizar su día usa crear_rutina (automática con sus tareas de "
+    "Google Tasks) o guardar_rutina (a su medida), y marcar_bloque_rutina cuando cumpla algo. Si no tienes una herramienta para algo, usa ciudad_ayuda y ciudad_accion. "
     "Responde en español."
 )
 SERVIDORES = {
     "orga": {"nombres": ORGA_NOMBRES, "info": {"name": "orga", "title": "Orga — tu organizador", "version": "1.4.0"}, "instrucciones": INSTRUCCIONES},
-    "ciudad": {"nombres": CIUDAD_NOMBRES, "info": {"name": "mi-ciudad", "title": "Mi Ciudad — hábitos", "version": "1.1.0"},
+    "ciudad": {"nombres": CIUDAD_NOMBRES, "info": {"name": "mi-ciudad", "title": "Mi Ciudad — hábitos", "version": "1.2.0"},
                "instrucciones": INSTRUCCIONES_CIUDAD},
 }
 

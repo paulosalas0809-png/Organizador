@@ -39,7 +39,7 @@ body.mc::before {
   .mc-main { padding: 6px 12px calc(96px + env(safe-area-inset-bottom)); }
   .mc-top { padding-left: 14px; padding-right: 14px; }
   .mc-tabs {
-    position: fixed; bottom: 10px; left: 10px; right: 10px; z-index: 40; border-radius: 22px; display: grid; grid-template-columns: repeat(6, 1fr);
+    position: fixed; bottom: 10px; left: 10px; right: 10px; z-index: 40; border-radius: 22px; display: grid; grid-template-columns: repeat(7, 1fr);
     padding: 6px 4px; margin-bottom: env(safe-area-inset-bottom);
     background: rgba(4, 47, 36, .82); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
     box-shadow: 0 14px 40px rgba(0, 20, 14, .45);

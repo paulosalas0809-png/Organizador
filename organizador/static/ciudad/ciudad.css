@@ -124,6 +124,7 @@
 .cd-semana i.d-minimo { background: #a7f3d0; color: var(--verde-fuerte); }
 .cd-semana i.d-protegido { background: #bfdbfe; color: #1d4ed8; }
 .cd-semana i.d-fallo { background: var(--danger-soft); color: var(--danger); }
+.cd-semana i.d-recaida { background: #fecaca; color: #b91c1c; }
 .cd-semana i.d-descanso { background: #e9d5ff; color: #7e22ce; }
 .cd-semana i.d-hoy { outline: 2px dashed rgba(11, 34, 51, .3); outline-offset: -2px; background: none; }
 .cd-semana i.d-antes { opacity: .35; }
@@ -339,6 +340,89 @@ label.cd-op:has(input:checked) { border-color: var(--brand); background: var(--b
 .cd-estatua strong { font-size: 13px; }
 .cd-estatua small { font-size: 11.5px; color: var(--muted); }
 
+/* ---------- hábitos con cantidad / para dejar algo ---------- */
+.cd-meta { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; max-width: 420px; }
+.cd-meta-txt { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
+.cd-meta-txt b { color: var(--text); font-size: 15px; }
+.cd-meta-btn {
+  border: 1px solid var(--line); background: rgba(255, 255, 255, .85); border-radius: 11px; min-width: 38px; height: 34px;
+  font: inherit; font-weight: 700; color: var(--verde-fuerte); cursor: pointer; padding: 0 8px;
+}
+.cd-meta-btn:hover { border-color: var(--verde); }
+.cd-tag.dejar { background: #fee2e2; color: #b91c1c; margin-right: 6px; }
+.cd-h.negativo .cd-check { border-color: #fca5a5; }
+.cd-h.recaida { opacity: .85; }
+.cd-h.recaida .cd-check { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+.cd-aviso.recaida { background: #fee2e2; color: #991b1b; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cd-h-neg { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.cd-form [hidden] { display: none !important; }
+
+/* ---------- compañero y efectividad ---------- */
+.cd-companero { display: flex; gap: 14px; align-items: center; padding: 14px 16px; }
+.cd-companero .cd-ori-svg { width: 72px; height: 72px; }
+.cd-companero small { color: var(--muted); font-size: 12px; }
+.cd-companero strong { display: block; font-size: 16px; }
+.cd-companero p { margin: 2px 0 8px; font-size: 13px; color: var(--muted); }
+.cd-etapas { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 11.5px; }
+.cd-etapas span { padding: 3px 8px; border-radius: 999px; background: rgba(11, 34, 51, .06); color: var(--muted); }
+.cd-etapas span.ok { background: var(--ok-soft); color: var(--verde-fuerte); }
+.cd-etapas span.actual { background: var(--verde); color: #fff; font-weight: 700; }
+.cd-etapas i { width: 10px; height: 2px; background: rgba(11, 34, 51, .15); }
+.cd-efect .card-head { flex-wrap: wrap; gap: 8px; }
+.cd-efect .filtros { margin: 0; }
+.cd-efect .chip { cursor: pointer; }
+.cd-efect-cuerpo { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 14px; align-items: center; }
+.cd-radar { width: 100%; height: auto; display: block; }
+.cd-efect-txt b { font-size: 30px; color: var(--verde-fuerte); display: block; }
+.cd-efect-txt small { color: var(--muted); }
+.cd-efect-txt p { font-size: 13px; color: var(--muted); }
+
+/* ---------- rutina ---------- */
+.cd-r-dias { margin: 0; }
+.cd-r-dias .chip { cursor: pointer; }
+.cd-r-vacia { padding: 18px; display: grid; gap: 14px; }
+.cd-r-hero { display: flex; gap: 14px; align-items: flex-start; }
+.cd-r-hero .cd-ori-svg { width: 70px; height: 70px; }
+.cd-r-hero h2 { margin: 0 0 4px; font-size: 19px; }
+.cd-r-hero p { margin: 0 0 6px; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+.cd-r-hero p b { color: var(--text); }
+.cd-r-aviso { color: var(--warn); font-weight: 600; }
+.cd-r-vacia .btn { justify-self: start; font-size: 15px; padding: 12px 20px; }
+.cd-r-opc > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--brand-fuerte); }
+.cd-r-opc-cuerpo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.cd-r-opc-cuerpo label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.ciudad .cd-r-opc-cuerpo input { border: 1px solid var(--glass-borde); background: var(--campo); border-radius: 12px; padding: 8px 10px; font: inherit; width: 100%; min-width: 0; color: inherit; }
+.cd-r-cab { display: flex; gap: 14px; align-items: center; padding: 14px 16px; }
+.cd-r-cab .cd-anillo { width: 62px; height: 62px; }
+.cd-r-cab .cd-anillo b { width: 50px; height: 50px; font-size: 14px; }
+.cd-r-cab-txt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.cd-r-cab-txt small { color: var(--muted); font-size: 12px; }
+.cd-r-cab-txt strong { font-size: 16px; }
+.cd-r-cab-txt p { margin: 0 0 4px; font-size: 12.5px; color: var(--muted); }
+.cd-r-lista { display: grid; gap: 8px; }
+.cd-r-fila { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+.cd-r-hora { display: grid; align-content: start; justify-items: end; padding-top: 10px; color: #eaf6fc; }
+.cd-r-hora b { font-size: 13.5px; }
+.cd-r-hora small { font-size: 11px; opacity: .7; }
+.cd-r-bloque { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-left: 5px solid #94a3b8; }
+.cd-r-fila.t-tarea .cd-r-bloque { border-left-color: #0ea5e9; }
+.cd-r-fila.t-habito .cd-r-bloque { border-left-color: #10b981; }
+.cd-r-fila.t-evento .cd-r-bloque { border-left-color: #8b5cf6; background: rgba(245, 243, 255, .9); }
+.cd-r-fila.t-comida .cd-r-bloque, .cd-r-fila.t-pausa .cd-r-bloque { border-left-color: #f59e0b; background: rgba(255, 251, 235, .85); padding-top: 6px; padding-bottom: 6px; }
+.cd-r-fila.t-estudio .cd-r-bloque { border-left-color: #2563eb; }
+.cd-r-fila.hecho .cd-r-bloque { opacity: .62; }
+.cd-r-fila.hecho .cd-r-tit strong { text-decoration: line-through; }
+.cd-r-fila.ahora .cd-r-bloque { box-shadow: 0 0 0 3px rgba(16, 185, 129, .55), var(--sombra); }
+.cd-r-fila.pasado:not(.t-comida):not(.t-pausa):not(.t-evento) .cd-r-bloque { border-left-color: #f87171; }
+.cd-r-txt { min-width: 0; display: grid; gap: 1px; }
+.cd-r-tit { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.cd-r-tit strong { font-size: 14px; overflow-wrap: anywhere; }
+.cd-r-txt small { color: var(--muted); font-size: 12px; }
+.cd-tag.ahora { background: var(--verde); color: #fff; }
+.cd-r-acc { padding: 14px 16px; display: grid; gap: 12px; }
+.cd-r-botones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cd-r-botones .chip { cursor: pointer; }
+
 /* ---------- celular ---------- */
 @media (max-width: 760px) {
   .cd-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; }
@@ -358,4 +442,9 @@ label.cd-op:has(input:checked) { border-color: var(--brand); background: var(--b
   .pops { top: 70px; right: 14px; }
   .cd-ventanas { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .cd-ideas-grupo { grid-template-columns: 1fr; }
+  .cd-efect-cuerpo { grid-template-columns: 1fr; }
+  .cd-r-opc-cuerpo { grid-template-columns: 1fr 1fr; }
+  .cd-r-fila { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
+  .cd-r-hero { flex-direction: column; }
+  .mc-tabs button { font-size: 9.5px; }
 }
