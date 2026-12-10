@@ -116,18 +116,36 @@ function persona(a, modo) {
   if (!sent) s += `<rect x="-7" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/><rect x="1.5" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/>` +
     `<rect x="-8.5" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/><rect x="1" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/>`;
   else if (modo === "sofa") s += `<rect x="-8" y="-5" width="16" height="7" rx="3" fill="#1f2937"/>`;
-  s += `<rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="${a.color}"/><rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="url(#of-luz-cuerpo)"/>` +
-    `<path d="M-4.5 ${-30 + dy}l4.5 5.5l4.5 -5.5z" fill="rgba(255,255,255,.6)"/>`;
+  const look = a.look || {}, largo = look.pelo === "largo";
+  // pelo largo: la parte de atrás va detrás del cuerpo
+  if (largo) s += `<path d="M-11.5 ${-42 + dy}Q-14.5 ${-25 + dy} -13.5 ${-12 + dy}Q-7 ${-9 + dy} -3 ${-13 + dy}L3 ${-13 + dy}Q7 ${-9 + dy} 13.5 ${-12 + dy}Q14.5 ${-25 + dy} 11.5 ${-42 + dy}Z" fill="${a.pelo}"/>`;
+  s += `<rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="${a.color}"/>`;
+  if (look.ropa === "jean") {
+    // casaca de jean abierta con polo de rayas negras y blancas
+    s += `<rect x="-3.6" y="${-29 + dy}" width="7.2" height="19.5" rx="1.5" fill="#f8fafc"/>`;
+    for (let k = 0; k < 5; k++) s += `<rect x="-3.6" y="${-27.5 + dy + k * 3.8}" width="7.2" height="1.8" fill="#111827"/>`;
+    s += `<path d="M-3.8 ${-30 + dy}l-3 5l2.5 1.2zM3.8 ${-30 + dy}l3 5l-2.5 1.2z" fill="#a9c6e8"/>` +
+      `<circle cx="-5.8" cy="${-20 + dy}" r="1" fill="#e2e8f0"/><circle cx="5.8" cy="${-20 + dy}" r="1" fill="#e2e8f0"/>` +
+      `<path d="M-8.5 ${-22 + dy}h3M5.5 ${-22 + dy}h3" stroke="#5b86b8" stroke-width=".9"/>`;
+  } else s += `<path d="M-4.5 ${-30 + dy}l4.5 5.5l4.5 -5.5z" fill="rgba(255,255,255,.6)"/>`;
+  s += `<rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="url(#of-luz-cuerpo)"/>`;
   if (modo === "escritorio") s += `<g class="of-brazos"><rect x="-15" y="${-23 + dy}" width="7" height="5" rx="2.5" fill="${a.piel}"/><rect x="8" y="${-23 + dy}" width="7" height="5" rx="2.5" fill="${a.piel}"/></g>`;
   else s += `<rect x="-14.5" y="${-28 + dy}" width="5.5" height="15" rx="2.7" fill="${a.color}"/><rect x="9" y="${-28 + dy}" width="5.5" height="15" rx="2.7" fill="${a.color}"/>` +
     `<rect x="-14.5" y="${-28 + dy}" width="5.5" height="15" rx="2.7" fill="rgba(0,0,0,.14)"/><rect x="9" y="${-28 + dy}" width="5.5" height="15" rx="2.7" fill="rgba(0,0,0,.14)"/>` +
     `<circle cx="-11.7" cy="${-12.5 + dy}" r="2.7" fill="${a.piel}"/><circle cx="11.7" cy="${-12.5 + dy}" r="2.7" fill="${a.piel}"/>`;
   s += `<circle cx="0" cy="${-39 + dy}" r="10.5" fill="${a.piel}"/>` +
-    `<path d="M-11 ${-39 + dy}q0 -12.5 11 -12.5q11 0 11 12.5q-3 -6.5 -11 -6.5q-8 0 -11 6.5z" fill="${a.pelo}"/>` +
+    (largo
+      ? `<path d="M-11.3 ${-37 + dy}q0 -14.5 11.3 -14.5q11.3 0 11.3 14.5q-2 -7 -5.5 -9.5q-5 5.5 -15 4.5q-1 2.5 -2.1 5z" fill="${a.pelo}"/>` +
+        `<path d="M-11.3 ${-38 + dy}Q-13 ${-26 + dy} -11.5 ${-15 + dy}L-7.5 ${-16 + dy}Q-9.5 ${-27 + dy} -8.5 ${-36 + dy}Z" fill="${a.pelo}"/>` +
+        `<path d="M11.3 ${-38 + dy}Q13 ${-26 + dy} 11.5 ${-15 + dy}L7.5 ${-16 + dy}Q9.5 ${-27 + dy} 8.5 ${-36 + dy}Z" fill="${a.pelo}"/>` +
+        `<path d="M-4 ${-49 + dy}q4 -1.5 9 1" stroke="rgba(255,255,255,.25)" stroke-width="1.4" fill="none" stroke-linecap="round"/>`
+      : `<path d="M-11 ${-39 + dy}q0 -12.5 11 -12.5q11 0 11 12.5q-3 -6.5 -11 -6.5q-8 0 -11 6.5z" fill="${a.pelo}"/>`) +
     `<circle cx="-7.5" cy="${-35 + dy}" r="2" fill="#fb7185" opacity=".35"/><circle cx="7.5" cy="${-35 + dy}" r="2" fill="#fb7185" opacity=".35"/>`;
   s += pausa ? `<path d="M-6.2 ${-38 + dy}h4M2.2 ${-38 + dy}h4" stroke="#1e1b4b" stroke-width="1.6" stroke-linecap="round"/>`
     : `<circle cx="-3.7" cy="${-38 + dy}" r="1.7" fill="#1e1b4b"/><circle cx="3.7" cy="${-38 + dy}" r="1.7" fill="#1e1b4b"/>`;
   s += `<path d="M-3 ${-33.5 + dy}q3 2.4 6 0" stroke="#1e1b4b" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
+  if (look.lentes) s += `<g fill="rgba(255,255,255,.28)" stroke="#c9a08a" stroke-width="1.1"><rect x="-7.6" y="${-41.2 + dy}" width="6.2" height="5.2" rx="2.2"/><rect x="1.4" y="${-41.2 + dy}" width="6.2" height="5.2" rx="2.2"/></g>` +
+    `<path d="M-1.4 ${-39.4 + dy}h2.8" stroke="#c9a08a" stroke-width="1"/>`;
   if (modo === "taza") s += `<rect x="9.5" y="-17" width="6" height="6.5" rx="1.5" fill="#fff" stroke="#92400e" stroke-width="1.2"/><path d="M15.5 -15.5q2.5 0 2.5 2t-2.5 2" stroke="#92400e" stroke-width="1.1" fill="none"/>`;
   if (pausa) s += `<text class="of-zz" x="10" y="${-50 + dy}" font-size="11" font-weight="800" fill="#6366f1">z</text>`;
   return s;

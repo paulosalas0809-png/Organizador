@@ -47,8 +47,9 @@ AGENTES = [
               "Control de tus presupuestos por categoría", "Avance de tu ahorro y alertas para ahorrar"],
      "herramientas": ["Hoja «FINANZAS PAULO» (Registro, Presupuestos, Ahorro)", "Claude para analizar contigo"],
      "inicio": [("Revisión del mes", "Analiza mis gastos personales del mes y dame 3 acciones concretas para gastar menos y ahorrar más.")]},
-    {"id": "nico", "nombre": "Nico", "rol": "Cazador de nichos", "equipo": "Monetización", "emoji": "🔎",
-     "color": "#8b5cf6", "pelo": "#111827", "piel": "#c68b5e",
+    {"id": "nico", "nombre": "Nico", "rol": "Cazadora de nichos", "equipo": "Monetización", "emoji": "🔎",
+     "color": "#7ea6d6", "pelo": "#8a4a24", "piel": "#e6b994",
+     "look": {"pelo": "largo", "lentes": True, "ropa": "jean"},
      "mision": "Encontrar nichos y oportunidades donde la IA te da ventaja para ganar dinero desde Perú: qué se busca, "
                "quién paga y cuánta competencia hay.",
      "hace": ["Nichos con demanda real", "Competencia y precios", "Pruebas rápidas para validar", "Ranking de oportunidades"],
@@ -323,7 +324,7 @@ class Oficina:
             else:
                 estado, frase = "libre", "Libre: dame un encargo"
             ultimo = max(es, key=lambda e: e["creada"]) if es else None
-            agentes.append({**{k: a[k] for k in ("id", "nombre", "rol", "equipo", "emoji", "color", "pelo", "piel", "mision", "hace", "herramientas")},
+            agentes.append({**{k: a[k] for k in ("id", "nombre", "rol", "equipo", "emoji", "color", "pelo", "piel", "mision", "hace", "herramientas")}, "look": a.get("look") or {},
                             "auto": a.get("auto"), "estado": estado, "frase": frase, "pausa": bool(datos["pausa"].get(a["id"])),
                             "tareas": sorted(ts, key=lambda t: (ESTADOS_TAREA.index(t["estado"]), t["creada"])),
                             "entregas": sorted(es, key=lambda e: e["creada"], reverse=True),
