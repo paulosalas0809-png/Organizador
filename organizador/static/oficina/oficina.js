@@ -75,6 +75,7 @@ function md(texto) {
 // ---------------------------------------------------------------- prompts para Claude
 function promptAgente(a) {
   if (a.id === "tomas") return "Usa el conector «Mi Oficina IA». Tomás: mira mis pendientes reales con reporte_pendientes, arma un plan para hoy por orden de urgencia y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
+  if (a.id === "leo") return "Usa el conector «Mi Oficina IA». Leo: revisa reporte_colegio, explícame los movimientos de hoy y de la semana del colegio, cómo va el mes frente al anterior, con alertas y 3 acciones concretas, y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
   if (a.id === "lucia") return "Usa el conector «Mi Oficina IA». Lucía: revisa reporte_finanzas, explícame cómo van mis finanzas personales (hoja FINANZAS PAULO) con alertas y 3 acciones concretas, y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
   return `Usa el conector «Mi Oficina IA». Pon a trabajar a ${a.nombre} (${a.id}, ${a.rol}): mira sus tareas con ver_agente, toma las «Por hacer», hazlas de verdad (busca en la web si hace falta) y entrega cada una con entregar_trabajo. Contesta también sus mensajes.`;
 }
@@ -420,6 +421,15 @@ function resumenAgente(a) {
         (r.ahorro && r.ahorro.saldo != null && r.ahorro.meta ? `<p class="of-mini-t">Meta de ahorro ${new Date().getFullYear()}</p><div class="of-barra"><span>Ahorro</span><i style="--p:${Math.min(100, Math.round(100 * r.ahorro.saldo / r.ahorro.meta))}%"></i><b>S/ ${r.ahorro.saldo.toLocaleString("es-PE")} / ${r.ahorro.meta.toLocaleString("es-PE")}</b></div>` : "") +
         (r.origen ? `<p class="of-mini-t" style="opacity:.75">Fuente: ${esc(r.origen)}</p>` : "");
     }
+    if (a.auto === "colegio") {
+      extra = (r.alertas || []).map((t) => `<p class="of-alerta">⚠️ ${esc(t)}</p>`).join("") +
+        (r.movimientos && r.movimientos.length ? `<p class="of-mini-t">Movimientos del ${esc(r.dia)}</p><ul class="of-items">${r.movimientos.map((m) =>
+          `<li><span>${m.t === "ingreso" ? "🟢" : "🔴"} ${esc(m.c)}</span><b style="color:${m.t === "ingreso" ? "#15803d" : "#b91c1c"}">${m.t === "ingreso" ? "+" : "−"}S/ ${m.v.toLocaleString("es-PE", { minimumFractionDigits: 2 })}</b></li>`).join("")}</ul>` : "") +
+        (r.semana ? `<p class="of-mini-t">Últimos 7 días</p><div class="of-barra"><span>Cobrado</span><i style="--p:${Math.min(100, Math.round(100 * r.semana.ingresos / Math.max(r.semana.ingresos, r.semana.gastos, 1)))}%"></i><b>S/ ${r.semana.ingresos.toLocaleString("es-PE")}</b></div>` +
+          `<div class="of-barra"><span>Gastado</span><i style="--p:${Math.min(100, Math.round(100 * r.semana.gastos / Math.max(r.semana.ingresos, r.semana.gastos, 1)))}%"></i><b>S/ ${r.semana.gastos.toLocaleString("es-PE")}</b></div>` : "") +
+        (r.top && r.top.length ? `<p class="of-mini-t">En qué se fue el dinero este mes</p>${r.top.map((t) => `<div class="of-barra"><span>${esc(t.c)}</span><i style="--p:${t.pct}%"></i><b>S/ ${t.v.toLocaleString("es-PE")}</b></div>`).join("")}` : "") +
+        (r.origen ? `<p class="of-mini-t" style="opacity:.75">Fuente: ${esc(r.origen)}</p>` : "");
+    }
     rep = `<div class="of-reporte"><p class="of-mini-t">📊 Reporte automático (se actualiza solo)</p>${cifras ? `<div class="of-cifras">${cifras}</div>` : ""}
       ${!r.ok ? `<p class="of-alerta">${esc(r.texto)}</p>` : ""}${extra}</div>`;
   }
@@ -512,7 +522,7 @@ function vistaAyuda() {
       <li><b>Cada agente tiene su escritorio</b>, su misión y su lista de encargos. Tócalo para ver su panel.</li>
       <li><b>El cerebro es Claude</b> (tu plan Pro, sin pagar API). Pulsa «▶ Poner a trabajar en Claude»: se abre un chat con la orden lista. Claude hace las tareas y deja cada trabajo aquí.</li>
       <li><b>Tú revisas</b> en «Para revisar»: apruebas o pides cambios.</li>
-      <li><b>Tomás y Lucía trabajan solos</b>: sus reportes de pendientes y de tus finanzas personales se actualizan sin que hagas nada.</li>
+      <li><b>Tomás, Lucía y Leo trabajan solos</b>: sus reportes de pendientes, de tus finanzas personales y de las finanzas del colegio se actualizan sin que hagas nada.</li>
     </ol>
     <h3>Conectar Claude (una sola vez)</h3>
     <ol>

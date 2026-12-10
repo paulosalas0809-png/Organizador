@@ -1248,8 +1248,27 @@ def reporte_lucia(hoy) -> dict:
         return {"ok": False, "cifras": [], "top": [], "texto": f"No pude leer tus finanzas personales ({type(e).__name__})."}
 
 
+def reporte_leo(hoy) -> dict:
+    """Finanzas del colegio (Google Sheets «FINANZAS COLEGIO 2026»), con la conexión de Google del colegio."""
+    from . import colegio as _col
+    from . import colegio_reporte, colegio_sheets as _cs
+    try:
+        creds = _cs.credenciales(_col.TOKEN_SHEETS)
+        if creds is None:
+            return {"ok": False, "cifras": [], "alertas": [], "alerta": "Conecta Google en ColegioFinanzas para que Leo lea la hoja",
+                    "texto": "No hay conexión con Google del colegio en el servidor. Lee la hoja con el conector de Google Sheets: "
+                             f"spreadsheetId {colegio_reporte.LIBRO_COLEGIO}, pestañas GASTOS 2026, INGRESOS 2026 REGULAR y BALANCE GENERAL."}
+        libro = _col._libro_id(_col._cargar()) or colegio_reporte.LIBRO_COLEGIO
+        return colegio_reporte.reporte(colegio_reporte.leer(creds, libro), hoy)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("Leo no pudo leer la hoja del colegio: %s", e)
+        return {"ok": False, "cifras": [], "alertas": [],
+                "texto": f"No pude leer la hoja del colegio ({type(e).__name__}). Léela con el conector de Google Sheets: "
+                         "spreadsheetId 1UsfeKZRGxz-nIKLwVwmhloaO9D4ZXXZ1RP6k3JIFOUM."}
+
+
 def reportes_oficina(forzar: bool = False) -> dict:
-    """Reportes automáticos (sin IA) de Tomás (pendientes) y Lucía (finanzas). Se guardan 5 minutos."""
+    """Reportes automáticos (sin IA) de Tomás (pendientes), Lucía (finanzas personales) y Leo (colegio). Se guardan 5 minutos."""
     momento = ahora()
     if not forzar and _reportes_cache["t"] and (momento - _reportes_cache["t"]).total_seconds() < 300:
         return _reportes_cache["datos"]
@@ -1261,6 +1280,7 @@ def reportes_oficina(forzar: bool = False) -> dict:
     except Exception as e:  # noqa: BLE001
         res["tomas"] = {"ok": False, "items": [], "cifras": [], "texto": f"No pude leer tus pendientes ({type(e).__name__})."}
     res["lucia"] = reporte_lucia(momento.date())
+    res["leo"] = reporte_leo(momento.date())
     _reportes_cache.update(t=momento, datos=res)
     return res
 

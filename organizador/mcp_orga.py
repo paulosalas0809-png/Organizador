@@ -1264,6 +1264,10 @@ def reporte_finanzas_oficina(_: dict) -> str:
     return _w().reportes_oficina(True)["lucia"]["texto"]
 
 
+def reporte_colegio_oficina(_: dict) -> str:
+    return _w().reportes_oficina(True)["leo"]["texto"]
+
+
 def oficina_ayuda(_: dict) -> str:
     return orga_ayuda({}, OFICINA_NOMBRES - {"oficina_ayuda", "oficina_accion"})
 
@@ -1275,7 +1279,7 @@ def oficina_accion(a: dict) -> str:
     return orga_accion(a, OFICINA_NOMBRES)
 
 
-_AG = _p("string", "Agente: vera (YouTube), tomas (pendientes), lucia (finanzas), nico (nichos), sofia (freelance), diego (productos digitales), ana (contenido y afiliados), leo (automatizaciones)")
+_AG = _p("string", "Agente: vera (YouTube), tomas (pendientes), lucia (finanzas), nico (nichos), sofia (freelance), diego (productos digitales), ana (contenido y afiliados), leo (finanzas del colegio)")
 _TA = _p("string", "id de la tarea (de ver_oficina)")
 HERRAMIENTAS.update({
     "ver_oficina": (ver_oficina, "Estado de Mi Oficina IA: cada agente con sus tareas, entregas y mensajes del usuario sin responder. Úsala primero.", {}, [], SOLO_LECTURA),
@@ -1296,13 +1300,14 @@ HERRAMIENTAS.update({
     "pausar_agente": (pausar_agente, "Pone en pausa a un agente o lo reactiva (pausa=false).", {"agente": _AG, "pausa": _p("boolean", "true pausa, false reactiva")}, ["agente"], ESCRITURA),
     "reporte_pendientes": (reporte_pendientes_oficina, "Reporte de Tomás con los pendientes reales del usuario (Google Tasks y Calendar): vencidas, hoy, mañana y eventos.", {}, [], SOLO_LECTURA),
     "reporte_finanzas": (reporte_finanzas_oficina, "Reporte de Lucía: finanzas personales de Paulo (hoja FINANZAS PAULO): gastos del mes, categorías, presupuestos, ahorro y alertas. No incluye el colegio.", {}, [], SOLO_LECTURA),
+    "reporte_colegio": (reporte_colegio_oficina, "Reporte de Leo: finanzas y movimientos diarios del colegio (Google Sheets «FINANZAS COLEGIO 2026»): cobros y gastos del día, últimos 7 días, mes contra mes anterior, en qué se fue el dinero, balance del año y alertas.", {}, [], SOLO_LECTURA),
     "oficina_ayuda": (oficina_ayuda, "Lista todas las acciones de Mi Oficina (incluidas las nuevas).", {}, [], SOLO_LECTURA),
     "oficina_accion": (oficina_accion, "Ejecuta cualquier acción de Mi Oficina por nombre (sirve para acciones nuevas sin reconectar).",
                        {"accion": _p("string", "Nombre de la acción"), "datos": {"type": "object", "description": "Datos de la acción"}}, ["accion"], ESCRITURA),
 })
 OFICINA_NOMBRES = {"ver_oficina", "ver_agente", "crear_tarea_agente", "empezar_tarea", "entregar_trabajo", "mover_tarea_oficina",
                    "editar_tarea_oficina", "borrar_tarea_oficina", "revisar_entrega", "responder_como_agente", "pausar_agente",
-                   "reporte_pendientes", "reporte_finanzas", "oficina_ayuda", "oficina_accion"}
+                   "reporte_pendientes", "reporte_finanzas", "reporte_colegio", "oficina_ayuda", "oficina_accion"}
 INSTRUCCIONES_OFICINA = (
     "Mi Oficina IA es el equipo de 8 agentes del usuario (Perú, zona America/Lima, moneda soles). Tú eres el cerebro de todos: "
     "cuando el usuario pida que la oficina o un agente trabaje, llama a ver_oficina, elige las tareas «Por hacer» (o las que pida), "
@@ -1310,8 +1315,10 @@ INSTRUCCIONES_OFICINA = (
     "falta y cita fuentes; no inventes cifras) y guárdalo con entregar_trabajo pasando el id de la tarea. Las entregas deben ser "
     "completas y accionables: guiones listos para grabar, tablas de precios, pasos concretos, mensajes listos para enviar. "
     "Agentes: Vera (videos de YouTube para generar ingresos), Tomás (pendientes reales: usa reporte_pendientes), Lucía (solo finanzas personales de Paulo, hoja FINANZAS PAULO; nunca el colegio: "
-    "usa reporte_finanzas), y 5 de monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales), "
-    "Ana (contenido y afiliados), Leo (automatizaciones para negocios). Si ves ✉ mensajes del usuario, contéstalos con "
+    "usa reporte_finanzas), Leo (finanzas y movimientos diarios del colegio: usa reporte_colegio; si no puede leer la hoja, "
+    "léela con el conector de Google Sheets, spreadsheetId 1UsfeKZRGxz-nIKLwVwmhloaO9D4ZXXZ1RP6k3JIFOUM; solo lectura, nunca escribas en ella) "
+    "y 4 de monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales), "
+    "Ana (contenido y afiliados). Si ves ✉ mensajes del usuario, contéstalos con "
     "responder_como_agente. Cuando termines, resume en el chat qué entregó cada agente y recuérdale revisarlo en la app. "
     "Si no ves una herramienta, usa oficina_ayuda y oficina_accion. Responde en español."
 )

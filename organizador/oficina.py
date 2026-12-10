@@ -78,13 +78,14 @@ AGENTES = [
      "hace": ["Estrategia de redes", "Programas de afiliados que pagan bien", "Calendario de publicaciones", "Reutilizar videos en clips"],
      "herramientas": ["Claude", "TikTok / Instagram", "Programas de afiliados"],
      "inicio": [("Plan de contenido de 30 días", "Arma un plan de 30 días de TikTok/Reels sobre IA y productividad, con 2 programas de afiliados para monetizarlo.")]},
-    {"id": "leo", "nombre": "Leo", "rol": "Automatizaciones para negocios", "equipo": "Monetización", "emoji": "⚙️",
-     "color": "#6366f1", "pelo": "#3f3f46", "piel": "#c99068",
-     "mision": "Vender sistemas y agentes con IA a negocios locales (colegios, restaurantes, tiendas), como el sistema "
-               "de finanzas que ya hiciste para el colegio.",
-     "hace": ["Paquetes de automatización para vender", "Precio y propuesta comercial", "Lista de negocios a contactar", "Demo para mostrar"],
-     "herramientas": ["Claude", "Tus apps (ColegioFinanzas, Orga)", "WhatsApp / LinkedIn"],
-     "inicio": [("Paquete para vender a colegios", "Convierte ColegioFinanzas en un paquete vendible para otros colegios: qué incluye, precio mensual, propuesta y a quién contactar primero.")]},
+    {"id": "leo", "nombre": "Leo", "rol": "Analista de finanzas del colegio", "equipo": "Colegio", "emoji": "🏫",
+     "color": "#6366f1", "pelo": "#3f3f46", "piel": "#c99068", "auto": "colegio",
+     "mision": "Analizar cada día las finanzas y los movimientos del colegio en tu Google Sheets «FINANZAS COLEGIO 2026»: "
+               "qué entró, qué salió, cómo va el mes y el año, y avisarte cuando algo se sale de lo normal.",
+     "hace": ["Movimientos del día: cobros y gastos", "Resumen de la semana y del mes", "Comparación con el mes anterior",
+              "Alertas: gastos fuera de lo normal, días sin registrar, meses en pérdida", "Balance del año y margen"],
+     "herramientas": ["Claude", "Google Sheets «FINANZAS COLEGIO 2026»", "ColegioFinanzas"],
+     "inicio": [("Análisis de los movimientos del colegio", "Revisa con reporte_colegio los movimientos del día, la semana y el mes del colegio y dame 3 acciones concretas para mejorar el resultado.")]},
 ]
 POR_ID = {a["id"]: a for a in AGENTES}
 
