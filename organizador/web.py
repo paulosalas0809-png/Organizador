@@ -1220,7 +1220,13 @@ def datos_finanzas_paulo() -> dict:
         if creds is not None:
             return finanzas_paulo.leer_hoja(creds)
     except Exception as e:  # noqa: BLE001
-        app.logger.warning("No pude leer FINANZAS PAULO en vivo: %s", type(e).__name__)
+        cuenta = ""
+        try:
+            cuenta = _col._cargar().get("config", {}).get("googleCuenta", "")
+        except Exception:  # noqa: BLE001
+            pass
+        app.logger.warning("No pude leer FINANZAS PAULO en vivo: %s %s (cuenta conectada: %s)",
+                           type(e).__name__, getattr(e, "status_code", ""), cuenta[:3] + "…" if cuenta else "ninguna")
     try:
         with open(os.path.join(os.path.dirname(__file__), "finvital_datos.json"), encoding="utf-8") as f:
             copia = json.load(f)
