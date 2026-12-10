@@ -3,7 +3,7 @@
 El cerebro de los agentes es Claude (el plan del usuario, sin API de pago): Claude entra por el conector
 /mcp-oficina/<token>, lee las tareas de cada agente, hace el trabajo y deja la entrega para que el usuario la revise.
 Dos agentes además trabajan solos, sin IA: Tomás lee los pendientes reales (Google Tasks / Calendar) y Lucía
-calcula cómo van las finanzas (Colegio y FinVital).
+calcula cómo van tus finanzas personales (hoja «FINANZAS PAULO»).
 """
 from __future__ import annotations
 
@@ -41,12 +41,12 @@ AGENTES = [
      "inicio": [("Plan para limpiar lo vencido", "Revisa mis pendientes reales y arma un plan corto para ponerme al día con lo vencido.")]},
     {"id": "lucia", "nombre": "Lucía", "rol": "Analista de finanzas", "equipo": "Finanzas", "emoji": "💰",
      "color": "#16a34a", "pelo": "#4a2511", "piel": "#e8b892", "auto": "finanzas",
-     "mision": "Avisarte cómo van las finanzas: ingresos, gastos y saldo del mes del colegio, tus gastos personales y "
-               "alertas cuando algo se sale de lo normal.",
-     "hace": ["Reporte automático del mes (ingresos, gastos, saldo)", "Comparación con el mes anterior", "Categorías donde más se gasta",
-              "Alertas y consejos para ahorrar"],
-     "herramientas": ["ColegioFinanzas (tu Excel)", "FinVital (tus gastos personales)", "Claude para analizar contigo"],
-     "inicio": [("Revisión del mes", "Analiza el reporte del mes y dame 3 acciones concretas para mejorar el saldo.")]},
+     "mision": "Avisarte cómo van tus finanzas personales (tu hoja «FINANZAS PAULO»): cuánto gastas, en qué, "
+               "tus presupuestos, tu ahorro y alertas cuando algo se sale de lo normal. No ve las cuentas del colegio.",
+     "hace": ["Reporte automático de tus gastos del mes", "Comparación con el mes anterior y proyección",
+              "Control de tus presupuestos por categoría", "Avance de tu ahorro y alertas para ahorrar"],
+     "herramientas": ["Hoja «FINANZAS PAULO» (Registro, Presupuestos, Ahorro)", "Claude para analizar contigo"],
+     "inicio": [("Revisión del mes", "Analiza mis gastos personales del mes y dame 3 acciones concretas para gastar menos y ahorrar más.")]},
     {"id": "nico", "nombre": "Nico", "rol": "Cazador de nichos", "equipo": "Monetización", "emoji": "🔎",
      "color": "#8b5cf6", "pelo": "#111827", "piel": "#c68b5e",
      "mision": "Encontrar nichos y oportunidades donde la IA te da ventaja para ganar dinero desde Perú: qué se busca, "
@@ -408,63 +408,4 @@ def reporte_pendientes(google, hoy: date, zona) -> dict:
     return {"ok": True, "alerta": alerta, "consejo": consejo, "items": items, "eventos": eventos[:8],
             "cifras": [{"n": len(vencidas), "t": "vencidas", "mal": bool(vencidas)}, {"n": len(de_hoy), "t": "para hoy"},
                        {"n": len(manana), "t": "para mañana"}, {"n": len(tareas), "t": "en total"}],
-            "texto": "\n".join(texto)}
-
-
-def reporte_finanzas(colegio_tx: list[dict], personales: list[dict], hoy: date) -> dict:
-    mes = hoy.strftime("%Y-%m")
-    previo = (hoy.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-
-    def suma(tx, m, tipo):
-        return sum(float(t.get("monto") or 0) for t in tx if str(t.get("fecha", ""))[:7] == m and t.get("tipo") == tipo)
-    reales = [t for t in colegio_tx if not t.get("demo")]
-    demo = len(reales) == 0 and len(colegio_tx) > 0
-    base = reales or colegio_tx
-    ing, gas = suma(base, mes, "ingreso"), suma(base, mes, "gasto")
-    ing_p, gas_p = suma(base, previo, "ingreso"), suma(base, previo, "gasto")
-    saldo = ing - gas
-    cats: dict[str, float] = {}
-    for t in base:
-        if str(t.get("fecha", ""))[:7] == mes and t.get("tipo") == "gasto":
-            cats[t.get("categoria") or "Otros"] = cats.get(t.get("categoria") or "Otros", 0) + float(t.get("monto") or 0)
-    top = sorted(cats.items(), key=lambda x: -x[1])[:5]
-    anio = str(hoy.year)
-    ing_a = sum(float(t.get("monto") or 0) for t in base if str(t.get("fecha", ""))[:4] == anio and t.get("tipo") == "ingreso")
-    gas_a = sum(float(t.get("monto") or 0) for t in base if str(t.get("fecha", ""))[:4] == anio and t.get("tipo") == "gasto")
-    # gastos personales (FinVital): últimos 30 días con datos
-    pers = sorted(personales, key=lambda g: g.get("fecha", ""))
-    ult = pers[-1]["fecha"] if pers else None
-    p30 = []
-    if ult:
-        corte = (date.fromisoformat(ult) - timedelta(days=30)).isoformat()
-        p30 = [g for g in pers if g["fecha"] > corte]
-    pcats: dict[str, float] = {}
-    for g in p30:
-        pcats[g.get("categoria") or "Otros"] = pcats.get(g.get("categoria") or "Otros", 0) + float(g.get("monto") or 0)
-    ptot = sum(pcats.values())
-    alertas = []
-    if gas > ing and ing > 0:
-        alertas.append(f"Este mes el colegio gasta más de lo que entra ({_dinero(gas - ing)} de diferencia).")
-    if gas_p and gas > gas_p * 1.2:
-        alertas.append(f"Los gastos del colegio van {round(100 * (gas / gas_p - 1))}% arriba del mes pasado.")
-    if ing_p and ing < ing_p * 0.7 and hoy.day > 20:
-        alertas.append("Los ingresos del mes van bastante por debajo del mes pasado.")
-    alerta = alertas[0] if alertas else None
-    texto = [f"Colegio · {mes}: ingresos {_dinero(ing)}, gastos {_dinero(gas)}, saldo {_dinero(saldo)}."
-             f" Mes anterior: ingresos {_dinero(ing_p)}, gastos {_dinero(gas_p)}.",
-             f"Colegio · {anio}: ingresos {_dinero(ing_a)}, gastos {_dinero(gas_a)}, saldo {_dinero(ing_a - gas_a)}."]
-    if top:
-        texto.append("Más gasto este mes: " + ", ".join(f"{c} {_dinero(v)}" for c, v in top))
-    if p30:
-        texto.append(f"Personal (FinVital, 30 días hasta {ult}): {_dinero(ptot)}; " +
-                     ", ".join(f"{c} {_dinero(v)}" for c, v in sorted(pcats.items(), key=lambda x: -x[1])[:4]))
-    texto += alertas
-    if demo:
-        texto.append("Ojo: el colegio todavía tiene datos de ejemplo.")
-    return {"ok": True, "alerta": alerta, "alertas": alertas, "demo": demo,
-            "cifras": [{"n": _dinero(ing), "t": "ingresos del mes"}, {"n": _dinero(gas), "t": "gastos del mes"},
-                       {"n": _dinero(saldo), "t": "saldo del mes", "mal": saldo < 0}, {"n": _dinero(ing_a - gas_a), "t": f"saldo {anio}", "mal": ing_a - gas_a < 0}],
-            "top": [{"c": c, "v": round(v, 2), "pct": round(100 * v / gas) if gas else 0} for c, v in top],
-            "personal": {"total": round(ptot, 2), "hasta": ult,
-                         "top": [{"c": c, "v": round(v, 2)} for c, v in sorted(pcats.items(), key=lambda x: -x[1])[:5]]},
             "texto": "\n".join(texto)}

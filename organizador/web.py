@@ -29,7 +29,7 @@ from .planificador import DIAS, construir_contexto, conversar, generar_plan, pla
 from .estudio import ErrorEstudio, PlanEstudio
 from .juego import ErrorJuego, Juego
 from .rutina import TIPOS as TIPOS_RUTINA, ErrorRutina, Rutinas, armar as armar_rutina
-from .oficina import ErrorOficina, Oficina, reporte_finanzas, reporte_pendientes
+from .oficina import ErrorOficina, Oficina, reporte_pendientes
 
 EN_SERVIDOR = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("EN_SERVIDOR"))
 if not EN_SERVIDOR:
@@ -1209,6 +1209,35 @@ oficina = Oficina(cfg.carpeta_datos)
 _reportes_cache: dict = {"t": None, "datos": None}
 
 
+def datos_finanzas_paulo() -> dict:
+    """Finanzas personales: la hoja «FINANZAS PAULO» en vivo (con la conexión de Google que tiene permiso de
+    Sheets) o, si no se puede, la última copia guardada en finvital_datos.json. El colegio no se mezcla aquí."""
+    from . import finanzas_paulo
+    try:
+        from . import colegio as _col
+        from . import colegio_sheets as _cs
+        creds = _cs.credenciales(_col.TOKEN_SHEETS)
+        if creds is not None:
+            return finanzas_paulo.leer_hoja(creds)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("No pude leer FINANZAS PAULO en vivo: %s", type(e).__name__)
+    try:
+        with open(os.path.join(os.path.dirname(__file__), "finvital_datos.json"), encoding="utf-8") as f:
+            copia = json.load(f)
+    except (OSError, ValueError):
+        copia = {}
+    return {"gastos": copia.get("gastos", []), "ingresos": [], "presupuestos": {}, "ahorro": {},
+            "fuente": "copia", "generado": copia.get("generado")}
+
+
+def reporte_lucia(hoy) -> dict:
+    from . import finanzas_paulo
+    try:
+        return finanzas_paulo.reporte(datos_finanzas_paulo(), hoy)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "cifras": [], "top": [], "texto": f"No pude leer tus finanzas personales ({type(e).__name__})."}
+
+
 def reportes_oficina(forzar: bool = False) -> dict:
     """Reportes automáticos (sin IA) de Tomás (pendientes) y Lucía (finanzas). Se guardan 5 minutos."""
     momento = ahora()
@@ -1221,17 +1250,7 @@ def reportes_oficina(forzar: bool = False) -> dict:
              "texto": "Orga no está conectado a Google: abre Orga y pulsa «Conectar Google»."}
     except Exception as e:  # noqa: BLE001
         res["tomas"] = {"ok": False, "items": [], "cifras": [], "texto": f"No pude leer tus pendientes ({type(e).__name__})."}
-    try:
-        from . import colegio as _col
-        tx = _col._cargar().get("tx", [])
-    except Exception:  # noqa: BLE001
-        tx = []
-    try:
-        with open(os.path.join(os.path.dirname(__file__), "finvital_datos.json"), encoding="utf-8") as f:
-            personales = json.load(f).get("gastos", [])
-    except (OSError, ValueError):
-        personales = []
-    res["lucia"] = reporte_finanzas(tx, personales, momento.date())
+    res["lucia"] = reporte_lucia(momento.date())
     _reportes_cache.update(t=momento, datos=res)
     return res
 

@@ -75,7 +75,7 @@ function md(texto) {
 // ---------------------------------------------------------------- prompts para Claude
 function promptAgente(a) {
   if (a.id === "tomas") return "Usa el conector «Mi Oficina IA». Tomás: mira mis pendientes reales con reporte_pendientes, arma un plan para hoy por orden de urgencia y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
-  if (a.id === "lucia") return "Usa el conector «Mi Oficina IA». Lucía: revisa reporte_finanzas, explícame cómo van las finanzas con alertas y 3 acciones concretas, y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
+  if (a.id === "lucia") return "Usa el conector «Mi Oficina IA». Lucía: revisa reporte_finanzas, explícame cómo van mis finanzas personales (hoja FINANZAS PAULO) con alertas y 3 acciones concretas, y entrégalo con entregar_trabajo. Luego haz sus tareas «Por hacer».";
   return `Usa el conector «Mi Oficina IA». Pon a trabajar a ${a.nombre} (${a.id}, ${a.rol}): mira sus tareas con ver_agente, toma las «Por hacer», hazlas de verdad (busca en la web si hace falta) y entrega cada una con entregar_trabajo. Contesta también sus mensajes.`;
 }
 const PROMPT_TODOS = "Usa el conector «Mi Oficina IA». Pon a trabajar a toda la oficina: revisa ver_oficina, haz una tarea «Por hacer» de cada agente (Tomás con reporte_pendientes y Lucía con reporte_finanzas), entrega cada trabajo con entregar_trabajo y al final dame un resumen de lo que entregó cada uno.";
@@ -230,9 +230,10 @@ function resumenAgente(a) {
     }
     if (a.auto === "finanzas") {
       extra = (r.alertas || []).map((t) => `<p class="of-alerta">⚠️ ${esc(t)}</p>`).join("") +
-        (r.top && r.top.length ? `<p class="of-mini-t">Dónde más se gasta este mes (colegio)</p>${r.top.map((t) => `<div class="of-barra"><span>${esc(t.c)}</span><i style="--p:${t.pct}%"></i><b>S/ ${t.v.toLocaleString("es-PE")}</b></div>`).join("")}` : "") +
-        (r.personal && r.personal.total ? `<p class="of-mini-t">Tus gastos personales (FinVital, 30 días hasta ${esc(r.personal.hasta)}): S/ ${r.personal.total.toLocaleString("es-PE")}</p>${r.personal.top.map((t) => `<div class="of-barra"><span>${esc(t.c)}</span><i style="--p:${Math.round(100 * t.v / r.personal.total)}%"></i><b>S/ ${t.v.toLocaleString("es-PE")}</b></div>`).join("")}` : "") +
-        (r.demo ? `<p class="of-alerta">Ojo: el colegio todavía tiene datos de ejemplo.</p>` : "");
+        (r.top && r.top.length ? `<p class="of-mini-t">En qué se va tu plata este mes</p>${r.top.map((t) => `<div class="of-barra"><span>${esc(t.c)}</span><i style="--p:${t.pct}%"></i><b>S/ ${t.v.toLocaleString("es-PE")}</b></div>`).join("")}` : "") +
+        (r.presupuestos && r.presupuestos.length ? `<p class="of-mini-t">Tus presupuestos</p>${r.presupuestos.map((t) => `<div class="of-barra"><span>${esc(t.c)}</span><i style="--p:${Math.min(100, Math.round(100 * t.g / t.p))}%"></i><b>S/ ${t.g.toLocaleString("es-PE")} / ${t.p.toLocaleString("es-PE")}</b></div>`).join("")}` : "") +
+        (r.ahorro && r.ahorro.saldo != null && r.ahorro.meta ? `<p class="of-mini-t">Meta de ahorro ${new Date().getFullYear()}</p><div class="of-barra"><span>Ahorro</span><i style="--p:${Math.min(100, Math.round(100 * r.ahorro.saldo / r.ahorro.meta))}%"></i><b>S/ ${r.ahorro.saldo.toLocaleString("es-PE")} / ${r.ahorro.meta.toLocaleString("es-PE")}</b></div>` : "") +
+        (r.origen ? `<p class="of-mini-t" style="opacity:.75">Fuente: ${esc(r.origen)}</p>` : "");
     }
     rep = `<div class="of-reporte"><p class="of-mini-t">📊 Reporte automático (se actualiza solo)</p>${cifras ? `<div class="of-cifras">${cifras}</div>` : ""}
       ${!r.ok ? `<p class="of-alerta">${esc(r.texto)}</p>` : ""}${extra}</div>`;
@@ -326,7 +327,7 @@ function vistaAyuda() {
       <li><b>Cada agente tiene su escritorio</b>, su misión y su lista de encargos. Tócalo para ver su panel.</li>
       <li><b>El cerebro es Claude</b> (tu plan Pro, sin pagar API). Pulsa «▶ Poner a trabajar en Claude»: se abre un chat con la orden lista. Claude hace las tareas y deja cada trabajo aquí.</li>
       <li><b>Tú revisas</b> en «Para revisar»: apruebas o pides cambios.</li>
-      <li><b>Tomás y Lucía trabajan solos</b>: sus reportes de pendientes y finanzas se actualizan sin que hagas nada.</li>
+      <li><b>Tomás y Lucía trabajan solos</b>: sus reportes de pendientes y de tus finanzas personales se actualizan sin que hagas nada.</li>
     </ol>
     <h3>Conectar Claude (una sola vez)</h3>
     <ol>
@@ -337,7 +338,7 @@ function vistaAyuda() {
     <p class="of-nota">Ese enlace es como una contraseña: no lo compartas.</p>
     <h3>Frases útiles en el chat</h3>
     <ul><li>«Pon a trabajar a toda la oficina»</li><li>«Vera, hazme el guion del video sobre…»</li><li>«Tomás, ¿qué tengo pendiente hoy?»</li>
-      <li>«Lucía, ¿cómo van las finanzas este mes?»</li><li>«Nico y Sofía, investiguen cómo ganar 500 soles al mes con IA»</li></ul>
+      <li>«Lucía, ¿cómo van mis finanzas este mes?»</li><li>«Nico y Sofía, investiguen cómo ganar 500 soles al mes con IA»</li></ul>
   </div>`;
 }
 

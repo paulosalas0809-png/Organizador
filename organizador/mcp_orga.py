@@ -1295,7 +1295,7 @@ HERRAMIENTAS.update({
     "responder_como_agente": (responder_como_agente, "Responde en el chat del agente dentro de la app (por ejemplo a un ✉ mensaje del usuario).", {"agente": _AG, "texto": _p("string", "Respuesta")}, ["agente", "texto"], ESCRITURA),
     "pausar_agente": (pausar_agente, "Pone en pausa a un agente o lo reactiva (pausa=false).", {"agente": _AG, "pausa": _p("boolean", "true pausa, false reactiva")}, ["agente"], ESCRITURA),
     "reporte_pendientes": (reporte_pendientes_oficina, "Reporte de Tomás con los pendientes reales del usuario (Google Tasks y Calendar): vencidas, hoy, mañana y eventos.", {}, [], SOLO_LECTURA),
-    "reporte_finanzas": (reporte_finanzas_oficina, "Reporte de Lucía: ingresos, gastos y saldo del colegio (mes y año), categorías, gastos personales y alertas.", {}, [], SOLO_LECTURA),
+    "reporte_finanzas": (reporte_finanzas_oficina, "Reporte de Lucía: finanzas personales de Paulo (hoja FINANZAS PAULO): gastos del mes, categorías, presupuestos, ahorro y alertas. No incluye el colegio.", {}, [], SOLO_LECTURA),
     "oficina_ayuda": (oficina_ayuda, "Lista todas las acciones de Mi Oficina (incluidas las nuevas).", {}, [], SOLO_LECTURA),
     "oficina_accion": (oficina_accion, "Ejecuta cualquier acción de Mi Oficina por nombre (sirve para acciones nuevas sin reconectar).",
                        {"accion": _p("string", "Nombre de la acción"), "datos": {"type": "object", "description": "Datos de la acción"}}, ["accion"], ESCRITURA),
@@ -1309,7 +1309,7 @@ INSTRUCCIONES_OFICINA = (
     "marca cada una con empezar_tarea, HAZ el trabajo de verdad con la voz y especialidad del agente (busca en la web cuando haga "
     "falta y cita fuentes; no inventes cifras) y guárdalo con entregar_trabajo pasando el id de la tarea. Las entregas deben ser "
     "completas y accionables: guiones listos para grabar, tablas de precios, pasos concretos, mensajes listos para enviar. "
-    "Agentes: Vera (videos de YouTube para generar ingresos), Tomás (pendientes reales: usa reporte_pendientes), Lucía (finanzas: "
+    "Agentes: Vera (videos de YouTube para generar ingresos), Tomás (pendientes reales: usa reporte_pendientes), Lucía (solo finanzas personales de Paulo, hoja FINANZAS PAULO; nunca el colegio: "
     "usa reporte_finanzas), y 5 de monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales), "
     "Ana (contenido y afiliados), Leo (automatizaciones para negocios). Si ves ✉ mensajes del usuario, contéstalos con "
     "responder_como_agente. Cuando termines, resume en el chat qué entregó cada agente y recuérdale revisarlo en la app. "
