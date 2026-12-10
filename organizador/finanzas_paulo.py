@@ -48,7 +48,33 @@ def leer_hoja(creds, hoja_id: str = HOJA_ID) -> dict:
     rangos = ["Registro!A4:C", "Ingresos!A4:D", "Presupuestos!A4:B", "Ahorro!A1:J12"]
     res = api.values().batchGet(spreadsheetId=hoja_id, ranges=rangos).execute()
     vals = [r.get("values", []) for r in res.get("valueRanges", [])]
-    vals += [[]] * (4 - len(vals))
+    return _armar(vals, "hoja")
+
+
+# gid de cada pestaña (para leer la hoja compartida «cualquiera con el enlace» sin iniciar sesión)
+GIDS = {"Registro": "1756516549", "Ingresos": "900300", "Presupuestos": "900400", "Ahorro": "900200"}
+
+
+def leer_publica(hoja_id: str = HOJA_ID) -> dict:
+    """Lee la hoja como CSV público (sirve si está compartida como «cualquiera con el enlace»)."""
+    import csv
+    import io
+
+    import requests
+    vals = []
+    for nombre, desde, hasta in (("Registro", 3, None), ("Ingresos", 3, None), ("Presupuestos", 3, None), ("Ahorro", 0, 12)):
+        gid = os.environ.get(f"FINANZAS_PAULO_GID_{nombre.upper()}", GIDS[nombre])
+        r = requests.get(f"https://docs.google.com/spreadsheets/d/{hoja_id}/export",
+                         params={"format": "csv", "gid": gid}, timeout=25)
+        if r.status_code != 200 or "text/csv" not in r.headers.get("Content-Type", ""):
+            raise RuntimeError(f"La hoja no está pública o no existe la pestaña {nombre} ({r.status_code})")
+        filas = list(csv.reader(io.StringIO(r.content.decode("utf-8"))))
+        vals.append(filas[desde:hasta])
+    return _armar(vals, "hoja")
+
+
+def _armar(vals: list, fuente: str) -> dict:
+    vals = list(vals) + [[]] * (4 - len(vals))
     gastos, ingresos, presupuestos = [], [], {}
     for f in vals[0]:
         f = list(f) + [""] * 3
@@ -77,7 +103,7 @@ def leer_hoja(creds, hoja_id: str = HOJA_ID) -> dict:
             elif t.strip() == "DEPOSITADO ESTE MES" and i + 1 < len(filas):
                 sig = list(filas[i + 1]) + [""] * 5
                 ahorro["depositado_mes"], ahorro["retirado_mes"] = _num(sig[0]), _num(sig[2])
-    return {"gastos": gastos, "ingresos": ingresos, "presupuestos": presupuestos, "ahorro": ahorro, "fuente": "hoja"}
+    return {"gastos": gastos, "ingresos": ingresos, "presupuestos": presupuestos, "ahorro": ahorro, "fuente": fuente}
 
 
 def _dinero(v: float) -> str:

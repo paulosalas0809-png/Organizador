@@ -1214,6 +1214,10 @@ def datos_finanzas_paulo() -> dict:
     Sheets) o, si no se puede, la última copia guardada en finvital_datos.json. El colegio no se mezcla aquí."""
     from . import finanzas_paulo
     try:
+        return finanzas_paulo.leer_publica()
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("FINANZAS PAULO pública no disponible: %s", e)
+    try:
         from . import colegio as _col
         from . import colegio_sheets as _cs
         creds = _cs.credenciales(_col.TOKEN_SHEETS)
