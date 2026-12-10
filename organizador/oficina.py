@@ -48,8 +48,8 @@ AGENTES = [
      "herramientas": ["Hoja «FINANZAS PAULO» (Registro, Presupuestos, Ahorro)", "Claude para analizar contigo"],
      "inicio": [("Revisión del mes", "Analiza mis gastos personales del mes y dame 3 acciones concretas para gastar menos y ahorrar más.")]},
     {"id": "nico", "nombre": "Nico", "rol": "Cazadora de nichos", "equipo": "Monetización", "emoji": "🔎",
-     "color": "#7ea6d6", "pelo": "#8a4a24", "piel": "#e6b994",
-     "look": {"pelo": "largo", "lentes": True, "ropa": "jean", "short": True},
+     "color": "#efe4cf", "pelo": "#8a4a24", "piel": "#e6b994",
+     "look": {"pelo": "largo", "lentes": True, "ropa": "polera", "pantalon": "#0b0b0f", "zapatillas": "#f8fafc"},
      "mision": "Encontrar nichos y oportunidades donde la IA te da ventaja para ganar dinero desde Perú: qué se busca, "
                "quién paga y cuánta competencia hay.",
      "hace": ["Nichos con demanda real", "Competencia y precios", "Pruebas rápidas para validar", "Ranking de oportunidades"],

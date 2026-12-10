@@ -117,10 +117,13 @@ function persona(a, modo) {
   if (!sent && look.short) s += `<rect x="-6.5" y="-12" width="4.5" height="12" rx="2" fill="${a.piel}"/><rect x="2" y="-12" width="4.5" height="12" rx="2" fill="${a.piel}"/>` +
     `<path d="M-8.3 -11h16.6v6.5h-7.2l-1.1 -2.2l-1.1 2.2h-7.2z" fill="#111827"/><path d="M-8.3 -9.6h16.6" stroke="#374151" stroke-width=".7"/>` +
     `<rect x="-8.5" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#f8fafc" stroke="#cbd5e1" stroke-width=".6"/><rect x="1" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#f8fafc" stroke="#cbd5e1" stroke-width=".6"/>`;
-  else if (!sent) s += `<rect x="-7" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/><rect x="1.5" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/>` +
-    `<rect x="-8.5" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/><rect x="1" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/>`;
+  else if (!sent) {
+    const pan = look.pantalon || "#1f2937", zap = look.zapatillas || "#0f172a", borde = look.zapatillas ? ' stroke="#cbd5e1" stroke-width=".6"' : "";
+    s += `<rect x="-7" y="-12" width="5.5" height="12" rx="2.2" fill="${pan}"/><rect x="1.5" y="-12" width="5.5" height="12" rx="2.2" fill="${pan}"/>` +
+      `<rect x="-8.5" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="${zap}"${borde}/><rect x="1" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="${zap}"${borde}/>`;
+  }
   else if (modo === "sofa") s += look.short ? `<rect x="-8" y="-5" width="16" height="7" rx="3" fill="${a.piel}"/><rect x="-8" y="-5" width="16" height="4" rx="2" fill="#111827"/>`
-    : `<rect x="-8" y="-5" width="16" height="7" rx="3" fill="#1f2937"/>`;
+    : `<rect x="-8" y="-5" width="16" height="7" rx="3" fill="${look.pantalon || "#1f2937"}"/>`;
   // pelo largo: la parte de atrás va detrás del cuerpo
   if (largo) s += `<path d="M-11.5 ${-42 + dy}Q-14.5 ${-25 + dy} -13.5 ${-12 + dy}Q-7 ${-9 + dy} -3 ${-13 + dy}L3 ${-13 + dy}Q7 ${-9 + dy} 13.5 ${-12 + dy}Q14.5 ${-25 + dy} 11.5 ${-42 + dy}Z" fill="${a.pelo}"/>`;
   s += `<rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="${a.color}"/>`;
@@ -131,6 +134,12 @@ function persona(a, modo) {
     s += `<path d="M-3.8 ${-30 + dy}l-3 5l2.5 1.2zM3.8 ${-30 + dy}l3 5l-2.5 1.2z" fill="#a9c6e8"/>` +
       `<circle cx="-5.8" cy="${-20 + dy}" r="1" fill="#e2e8f0"/><circle cx="5.8" cy="${-20 + dy}" r="1" fill="#e2e8f0"/>` +
       `<path d="M-8.5 ${-22 + dy}h3M5.5 ${-22 + dy}h3" stroke="#5b86b8" stroke-width=".9"/>`;
+  } else if (look.ropa === "polera") {
+    // polera: capucha caída detrás del cuello, cordones y bolsillo canguro
+    s += `<path d="M-7 ${-30.5 + dy}q7 5 14 0q-1 3.5 -7 4q-6 -0.5 -7 -4z" fill="#e2d4b8"/>` +
+      `<path d="M-2 ${-26 + dy}v5M2 ${-26 + dy}v5" stroke="#cdbb98" stroke-width="1" stroke-linecap="round"/>` +
+      `<path d="M-5.5 ${-16 + dy}h11l-1.5 5h-8z" fill="#e6d9c0"/>` +
+      `<rect x="-10" y="${-11.5 + dy}" width="20" height="2.5" rx="1.2" fill="#e2d4b8"/>`;
   } else s += `<path d="M-4.5 ${-30 + dy}l4.5 5.5l4.5 -5.5z" fill="rgba(255,255,255,.6)"/>`;
   s += `<rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="url(#of-luz-cuerpo)"/>`;
   if (modo === "escritorio") s += `<g class="of-brazos"><rect x="-15" y="${-23 + dy}" width="7" height="5" rx="2.5" fill="${a.piel}"/><rect x="8" y="${-23 + dy}" width="7" height="5" rx="2.5" fill="${a.piel}"/></g>`;
