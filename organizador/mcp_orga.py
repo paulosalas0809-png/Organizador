@@ -27,7 +27,9 @@ INSTRUCCIONES = (
     "Orga es el organizador personal del usuario (Perú, zona America/Lima), conectado a su Google Calendar "
     "y Google Tasks. Antes de planificar, mira la agenda y las tareas con las herramientas. Usa fechas "
     "AAAA-MM-DD y horas HH:MM de 24 h en hora de Lima. No superpongas bloques con eventos existentes. "
-    "Pide confirmación antes de borrar o de hacer más de 5 cambios a la vez. Responde en español."
+    "Pide confirmación antes de borrar o de hacer más de 5 cambios a la vez. Responde en español. "
+    "También tiene «Mi ciudad»: hábitos, misiones, XP y monedas (ver_mi_ciudad). Si el usuario pide algo de Orga "
+    "y no tienes una herramienta para eso, llama a orga_ayuda y luego usa orga_accion."
 )
 TIPOS_BLOQUE = ["tarea", "evento", "descanso", "enfoque", "rutina"]
 
@@ -267,7 +269,8 @@ def completar_tarea(a: dict) -> str:
     g = w.google()
     t = _buscar_tarea(g, a.get("id", ""))
     g.completar_tarea_id(t.lista_id, t.id)
-    return f"Tarea completada: «{t.titulo}»."
+    premio = w.juego.actividad("tarea", f"{t.lista_id}:{t.id}", w.ahora().date(), t.titulo)
+    return f"Tarea completada: «{t.titulo}»." + _premio_txt(premio)
 
 
 def reprogramar_tarea(a: dict) -> str:
@@ -423,7 +426,9 @@ def marcar_cumplido(a: dict) -> str:
     else:
         cumplidos.discard(evento_id)
     w.archivo_agenda(hoy).write_text(json.dumps(sorted(cumplidos)))
-    return "Marcado como cumplido en la agenda de hoy." if a.get("hecho", True) else "Desmarcado."
+    if a.get("hecho", True):
+        return "Marcado como cumplido en la agenda de hoy." + _premio_txt(w.juego.actividad("evento", evento_id, hoy))
+    return "Desmarcado."
 
 
 def ver_metas(_: dict) -> str:
@@ -490,7 +495,8 @@ def registrar_sesion_curso(a: dict) -> str:
         b = _plan().registrar_sesion(a.get("materia", ""), a.get("minutos"), w.ahora(), a.get("titulo", ""))
     except ErrorEstudio as e:
         raise ErrorUsuario(str(e)) from None
-    return f"Sesión registrada como hecha: {b['fecha']} {b['inicio']}-{b['fin']} «{b['titulo']}» (id={b['id']})."
+    premio = w.juego.actividad("estudio", b["id"], w.ahora().date(), b.get("titulo", ""), w.PlanEstudio.minutos(b))
+    return f"Sesión registrada como hecha: {b['fecha']} {b['inicio']}-{b['fin']} «{b['titulo']}» (id={b['id']})." + _premio_txt(premio)
 
 
 def quitar_materia(a: dict) -> str:
@@ -571,6 +577,8 @@ def editar_bloque_estudio(a: dict) -> str:
     except ErrorEstudio as e:
         raise ErrorUsuario(str(e)) from None
     texto = f"Bloque actualizado: {b['fecha']} {b['inicio']}-{b['fin']} «{b['titulo']}» (prioridad {b['prioridad']}" + (", hecho" if b["hecho"] else "") + ")."
+    if b.get("hecho") and not antes.get("hecho") and b.get("tipo", "estudio") == "estudio":
+        texto += _premio_txt(w.juego.actividad("estudio", b["id"], w.ahora().date(), b.get("titulo", ""), plan.minutos(b)))
     cambio_evento = any(antes[k] != b[k] for k in ("fecha", "inicio", "fin", "titulo", "materia_id", "prioridad"))
     if b.get("evento_id") and cambio_evento:
         try:
@@ -592,6 +600,124 @@ def borrar_bloques_estudio(a: dict) -> str:
     except ErrorEstudio as e:
         raise ErrorUsuario(str(e)) from None
     return f"Borré {len(quitados)} bloques del plan de estudio." + _quitar_de_calendario(quitados)
+
+
+# ---------------------------------------------------------------- Mi ciudad (hábitos, misiones y juego)
+
+
+def _premio_txt(res: dict | None) -> str:
+    if not res or not (res.get("xp") or res.get("monedas") or res.get("logros")):
+        return ""
+    partes = []
+    if res.get("xp"):
+        partes.append(f"{res['xp']:+d} XP")
+    if res.get("monedas"):
+        partes.append(f"{res['monedas']:+d} monedas")
+    texto = (" En «Mi ciudad»: " + ", ".join(partes) + ".") if partes else ""
+    if res.get("nivel_nuevo"):
+        texto += f" ¡Subió a nivel {res['nivel_nuevo']}!"
+    if res.get("edificio"):
+        texto += f" El edificio {res['edificio']['nombre']} subió a nivel {res['edificio']['nivel']}."
+    for lg in res.get("logros") or []:
+        texto += f" Logro desbloqueado: {lg['nombre']} (+{lg['monedas']} monedas)."
+    return texto
+
+
+def _juego_llamar(fn):
+    from .juego import ErrorJuego
+    try:
+        return fn()
+    except ErrorJuego as e:
+        raise ErrorUsuario(str(e)) from None
+    except ValueError:
+        raise ErrorUsuario("Dato no válido: revisa el formato de la fecha (AAAA-MM-DD).") from None
+
+
+def ver_mi_ciudad(_: dict) -> str:
+    w = _w()
+    return w.juego.texto(w.ahora())
+
+
+def crear_habito(a: dict) -> str:
+    w = _w()
+    h, _ = _juego_llamar(lambda: w.juego.guardar_habito({k: a.get(k) for k in ("nombre", "categoria", "dificultad", "frecuencia", "cuando", "minimo")},
+                                                         w.ahora().date()))
+    from .juego import CATEGORIAS, NOMBRE_DIF, texto_frecuencia
+    return (f"Hábito creado: «{h['nombre']}» ({CATEGORIAS[h['categoria']]['corto']}, {NOMBRE_DIF[h['dificultad']]}, "
+            f"{texto_frecuencia(h['frecuencia'])}" + (f", cuándo: {h['cuando']}" if h["cuando"] else "")
+            + (f", mínimo: {h['minimo']}" if h["minimo"] else "") + f", id={h['id']}).")
+
+
+def editar_habito(a: dict) -> str:
+    w = _w()
+    datos = {k: a.get(k) for k in ("categoria", "dificultad", "frecuencia", "cuando", "minimo", "archivado", "nombre_nuevo")}
+    h, _ = _juego_llamar(lambda: w.juego.guardar_habito({"id": w.juego.habito(w.juego.cargar(), a.get("habito", ""))["id"], **datos},
+                                                         w.ahora().date()))
+    return f"Hábito actualizado: «{h['nombre']}»" + (" (archivado)" if h.get("archivado") else "") + f" (id={h['id']})."
+
+
+def borrar_habito(a: dict) -> str:
+    if not a.get("confirmado"):
+        raise ErrorUsuario("Borrar un hábito elimina también su historial. Pregunta al usuario (o sugiere archivarlo con editar_habito) "
+                           "y repite con confirmado=true.")
+    w = _w()
+    h = _juego_llamar(lambda: w.juego.borrar_habito(a.get("habito", "")))
+    return f"Hábito borrado: «{h['nombre']}». Los XP ya ganados se mantienen."
+
+
+def marcar_habito(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.marcar_habito(a.get("habito", ""), w.ahora().date(), a.get("dia"),
+                                                      "minimo" if a.get("minimo") else "completo", bool(a.get("deshacer"))))
+    return res.get("mensaje", "Listo.") + _premio_txt(res if not a.get("deshacer") else None)
+
+
+def crear_mision(a: dict) -> str:
+    w = _w()
+    m = _juego_llamar(lambda: w.juego.crear_mision(a, w.ahora().date()))
+    return f"Misión creada: «{m['titulo']}» (id={m['id']})" + (f" para el {m['fecha']}" if m["fecha"] else "") + "."
+
+
+def completar_mision(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.completar_mision(a.get("id", ""), w.ahora().date()))
+    return res["mensaje"] + _premio_txt(res)
+
+
+def borrar_mision(a: dict) -> str:
+    w = _w()
+    m = _juego_llamar(lambda: w.juego.borrar_mision(a.get("id", "")))
+    return f"Misión borrada: «{m['titulo']}»."
+
+
+def crear_recompensa(a: dict) -> str:
+    w = _w()
+    r = _juego_llamar(lambda: w.juego.guardar_recompensa(a.get("nombre"), a.get("costo")))
+    return f"Recompensa en la tienda: «{r['nombre']}» por {r['costo']} monedas."
+
+
+def orga_ayuda(_: dict) -> str:
+    lineas = ["Acciones de Orga (úsalas con orga_accion si no aparecen como herramienta propia):"]
+    for n, (_, d, props, req, _) in HERRAMIENTAS.items():
+        if n in ("orga_accion", "orga_ayuda"):
+            continue
+        campos = ", ".join(f"{k}{'*' if k in req else ''} ({v.get('type', 'object')})" for k, v in props.items()) or "sin datos"
+        lineas.append(f"- {n}: {d} Datos: {campos}")
+    lineas.append("(* = obligatorio)")
+    return "\n".join(lineas)
+
+
+def orga_accion(a: dict) -> str:
+    nombre = str(a.get("accion", "")).strip()
+    if nombre in ("orga_accion", "orga_ayuda") or nombre not in HERRAMIENTAS:
+        raise ErrorUsuario(f"No existe la acción «{nombre}». Llama a orga_ayuda para ver la lista.")
+    datos = a.get("datos") or {}
+    if isinstance(datos, str):
+        try:
+            datos = json.loads(datos)
+        except ValueError:
+            raise ErrorUsuario("«datos» debe ser un objeto JSON.") from None
+    return HERRAMIENTAS[nombre][0](datos if isinstance(datos, dict) else {})
 
 
 def _p(tipo: str, desc: str) -> dict:
@@ -708,6 +834,44 @@ HERRAMIENTAS = {
 }
 
 
+_CAT = "Aprendizaje, Físico, Disciplina, Bienestar, Social o Finanzas"
+HERRAMIENTAS.update({
+    "ver_mi_ciudad": (ver_mi_ciudad, "Sección «Mi ciudad» de Orga: nivel, XP, monedas, hábitos (id, racha, fuerza, si está hecho hoy), misiones del día y edificios. Úsalo antes de crear o marcar hábitos.",
+                      {}, [], SOLO_LECTURA),
+    "crear_habito": (crear_habito, "Crea un hábito en «Mi ciudad». Cada vez que se marca da XP y monedas según la dificultad. Sugiere un «cuándo» concreto (después de… / a las…) y una versión mínima para días difíciles.",
+                     {"nombre": _p("string", "Nombre corto, ej. «Estudiar 25 minutos»"), "categoria": _p("string", _CAT),
+                      "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"], "description": "facil 10 XP, media 20 XP, dificil 30 XP"},
+                      "frecuencia": _p("string", "«diario», «3 por semana» o días como «lun, mie, vie» (por defecto diario)"),
+                      "cuando": _p("string", "Disparador: «Después de almorzar», «7:00 pm» (opcional)"),
+                      "minimo": _p("string", "Versión mínima para días difíciles, ej. «5 minutos» (opcional)")}, ["nombre"], ESCRITURA),
+    "editar_habito": (editar_habito, "Edita un hábito: nombre, categoría, dificultad, frecuencia, cuándo, mínimo, o lo archiva (archivado=true) / reactiva (false).",
+                      {"habito": _p("string", "id o nombre del hábito"), "nombre_nuevo": _p("string", "Nuevo nombre"), "categoria": _p("string", _CAT),
+                       "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"]}, "frecuencia": _p("string", "Igual que en crear_habito"),
+                       "cuando": _p("string", "Disparador"), "minimo": _p("string", "Versión mínima"), "archivado": _p("boolean", "true para archivar")},
+                      ["habito"], ESCRITURA),
+    "borrar_habito": (borrar_habito, "Borra un hábito y su historial (mejor archivarlo). Requiere confirmado=true tras preguntar.",
+                      {"habito": _p("string", "id o nombre"), "confirmado": _p("boolean", "true solo si el usuario ya confirmó")}, ["habito"],
+                      {**ESCRITURA, "destructiveHint": True}),
+    "marcar_habito": (marcar_habito, "Marca un hábito como hecho hoy (o ayer, si se le olvidó). minimo=true si solo hizo la versión mínima (mitad de premio, mantiene la racha). deshacer=true para desmarcar.",
+                      {"habito": _p("string", "id o nombre"), "dia": _p("string", "«hoy» (por defecto) o «ayer»"),
+                       "minimo": _p("boolean", "Solo hizo la versión mínima"), "deshacer": _p("boolean", "Desmarcar")}, ["habito"], ESCRITURA),
+    "crear_mision": (crear_mision, "Crea una misión (reto puntual, se hace una vez) en «Mi ciudad».",
+                     {"titulo": _p("string", "Título"), "descripcion": _p("string", "Detalle (opcional)"), "categoria": _p("string", _CAT),
+                      "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"], "description": "facil 15 XP, media 25 XP, dificil 40 XP"},
+                      "fecha": _p("string", "Para cuándo, AAAA-MM-DD (opcional)")}, ["titulo"], ESCRITURA),
+    "completar_mision": (completar_mision, "Marca como hecha una misión (propia o sugerida del día; ids en ver_mi_ciudad).",
+                         {"id": _p("string", "id de la misión")}, ["id"], ESCRITURA),
+    "borrar_mision": (borrar_mision, "Borra una misión propia.", {"id": _p("string", "id o título")}, ["id"], {**ESCRITURA, "destructiveHint": True}),
+    "crear_recompensa": (crear_recompensa, "Agrega (o cambia el precio de) una recompensa personal en la tienda, que el usuario canjea con sus monedas. Ej. «Ver un capítulo» 100.",
+                         {"nombre": _p("string", "Recompensa"), "costo": _p("integer", "Monedas, 5 a 5000")}, ["nombre", "costo"], ESCRITURA),
+    "orga_ayuda": (orga_ayuda, "Lista TODAS las acciones de Orga con sus datos, incluidas las nuevas que quizá no aparecen aún como herramienta en este chat.",
+                   {}, [], SOLO_LECTURA),
+    "orga_accion": (orga_accion, "Ejecuta cualquier acción de Orga por su nombre (ver orga_ayuda). Úsala cuando el usuario pida algo de Orga para lo que no tengas una herramienta propia; las confirmaciones y bloqueos de Orga siguen aplicando.",
+                    {"accion": _p("string", "Nombre de la acción, ej. «crear_habito»"), "datos": {"type": "object", "description": "Los datos de esa acción"}},
+                    ["accion"], {**ESCRITURA, "destructiveHint": True}),
+})
+
+
 def _lista_herramientas() -> list[dict]:
     return [{"name": n, "description": d, "inputSchema": {"type": "object", "properties": props, "required": req},
              "annotations": {**anot, "title": n.replace("_", " ").capitalize()}}
@@ -762,7 +926,7 @@ def _atender(m: dict) -> dict | None:
         return _respuesta(mid, {
             "protocolVersion": pedida if pedida in VERSIONES else VERSIONES[0],
             "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "orga", "title": "Orga — tu organizador", "version": "1.2.0"},
+            "serverInfo": {"name": "orga", "title": "Orga — tu organizador", "version": "1.3.0"},
             "instructions": INSTRUCCIONES,
         })
     if metodo == "ping":

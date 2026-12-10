@@ -27,6 +27,7 @@ from .google_api import SCOPES, EscrituraDesactivada, Google, Tarea, guardar_per
 from .agente import Agente, ErrorIA, Metas, gemini_disponible, hablar, motivacion_del_dia, plan_con_gemini, transcribir
 from .planificador import DIAS, construir_contexto, conversar, generar_plan, plan_sin_ia
 from .estudio import ErrorEstudio, PlanEstudio
+from .juego import ErrorJuego, Juego
 
 EN_SERVIDOR = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("EN_SERVIDOR"))
 if not EN_SERVIDOR:
@@ -39,6 +40,7 @@ cfg.carpeta_datos.mkdir(parents=True, exist_ok=True)
 ARCHIVO_TOKEN = cfg.carpeta_datos / "google_token.json"
 metas = Metas(cfg.carpeta_datos)
 estudio = PlanEstudio(cfg.carpeta_datos)
+juego = Juego(cfg.carpeta_datos)
 
 TIPOS_AGENDABLES = {"tarea", "enfoque", "rutina"}
 ICONOS = {"tarea": "✅", "evento": "📅", "descanso": "☕", "enfoque": "🎯", "rutina": "🔁"}
@@ -468,10 +470,13 @@ def api_estudio():
 @requiere_login
 def api_estudio_marcar(bloque_id):
     try:
-        estudio.editar_bloque(bloque_id, {"hecho": bool((request.json or {}).get("hecho", True))})
+        antes, b = estudio.editar_bloque(bloque_id, {"hecho": bool((request.json or {}).get("hecho", True))})
     except ErrorEstudio as e:
         return jsonify(error=str(e)), 404
-    return jsonify(hoy=ahora().date().isoformat(), **estudio.cargar())
+    premio = None
+    if b.get("hecho") and not antes.get("hecho") and b.get("tipo", "estudio") == "estudio":
+        premio = juego.actividad("estudio", b["id"], ahora().date(), b.get("titulo", ""), PlanEstudio.minutos(b))
+    return jsonify(hoy=ahora().date().isoformat(), premio=premio, **estudio.cargar())
 
 
 @app.post("/api/estudio/cursos")
@@ -496,10 +501,11 @@ def api_estudio_sesion():
     """Registra una sesión ya hecha de un curso (termina ahora)."""
     d = request.json or {}
     try:
-        estudio.registrar_sesion(d.get("materia", ""), d.get("minutos"), ahora(), d.get("titulo", ""))
+        b = estudio.registrar_sesion(d.get("materia", ""), d.get("minutos"), ahora(), d.get("titulo", ""))
     except ErrorEstudio as e:
         return jsonify(error=str(e)), 400
-    return jsonify(hoy=ahora().date().isoformat(), **estudio.cargar())
+    premio = juego.actividad("estudio", b["id"], ahora().date(), b.get("titulo", ""), PlanEstudio.minutos(b))
+    return jsonify(hoy=ahora().date().isoformat(), premio=premio, **estudio.cargar())
 
 
 @app.delete("/api/estudio/bloques/<bloque_id>")
@@ -517,6 +523,103 @@ def api_estudio_borrar(bloque_id):
             except (PermissionError, EscrituraDesactivada, HttpError):
                 aviso = "Se quitó de Orga, pero sigue en tu Google Calendar (los cambios en Calendar están desactivados o Google no respondió)."
     return jsonify(hoy=ahora().date().isoformat(), aviso=aviso, **estudio.cargar())
+
+
+# ---------------------------------------------------------------- Mi ciudad (hábitos y juego)
+
+
+def _juego(fn):
+    """Ejecuta un cambio del juego y devuelve el premio y el estado nuevo."""
+    try:
+        res = fn()
+    except (ErrorJuego, ValueError) as e:
+        return jsonify(error=str(e) if isinstance(e, ErrorJuego) else "Dato no válido."), 400
+    return jsonify(res=res, estado=juego.estado(ahora()))
+
+
+@app.get("/api/juego")
+@requiere_login
+def api_juego():
+    return jsonify(juego.estado(ahora()))
+
+
+@app.post("/api/juego/habitos")
+@requiere_login
+def api_juego_habito():
+    d = request.json or {}
+    return _juego(lambda: juego.guardar_habito(d, ahora().date())[0])
+
+
+@app.delete("/api/juego/habitos/<habito_id>")
+@requiere_login
+def api_juego_habito_borrar(habito_id):
+    return _juego(lambda: juego.borrar_habito(habito_id))
+
+
+@app.post("/api/juego/habitos/<habito_id>/marcar")
+@requiere_login
+def api_juego_marcar(habito_id):
+    d = request.json or {}
+    return _juego(lambda: juego.marcar_habito(habito_id, ahora().date(), d.get("dia"), d.get("modo", "completo"), bool(d.get("deshacer"))))
+
+
+@app.post("/api/juego/misiones")
+@requiere_login
+def api_juego_mision():
+    d = request.json or {}
+    return _juego(lambda: juego.crear_mision(d, ahora().date()))
+
+
+@app.post("/api/juego/misiones/<mision_id>/completar")
+@requiere_login
+def api_juego_mision_completar(mision_id):
+    return _juego(lambda: juego.completar_mision(mision_id, ahora().date()))
+
+
+@app.delete("/api/juego/misiones/<mision_id>")
+@requiere_login
+def api_juego_mision_borrar(mision_id):
+    return _juego(lambda: juego.borrar_mision(mision_id))
+
+
+@app.post("/api/juego/pildora")
+@requiere_login
+def api_juego_pildora():
+    return _juego(lambda: juego.leer_pildora(ahora().date()))
+
+
+@app.post("/api/juego/quiz")
+@requiere_login
+def api_juego_quiz():
+    respuestas = (request.json or {}).get("respuestas") or []
+    return _juego(lambda: juego.responder_quiz(ahora().date(), respuestas if isinstance(respuestas, list) else []))
+
+
+@app.post("/api/juego/comprar")
+@requiere_login
+def api_juego_comprar():
+    return _juego(lambda: juego.comprar(str((request.json or {}).get("item") or ""), ahora().date()))
+
+
+@app.post("/api/juego/recompensas")
+@requiere_login
+def api_juego_recompensa():
+    d = request.json or {}
+    return _juego(lambda: juego.guardar_recompensa(d.get("nombre"), d.get("costo")))
+
+
+@app.delete("/api/juego/recompensas/<recompensa_id>")
+@requiere_login
+def api_juego_recompensa_borrar(recompensa_id):
+    return _juego(lambda: juego.borrar_recompensa(recompensa_id))
+
+
+@app.post("/api/juego/enfoque")
+@requiere_login
+def api_juego_enfoque():
+    """Un bloque de enfoque (pomodoro) terminado en la sección «Enfoque»."""
+    premio = juego.actividad("enfoque", ahora().strftime("%Y-%m-%dT%H:%M"), ahora().date())
+    return jsonify(premio=premio)
 
 
 @app.get("/api/permisos")
@@ -664,7 +767,8 @@ def api_agenda_marcar():
     else:
         cumplidos.discard(evento_id)
     archivo_agenda(dia).write_text(json.dumps(sorted(cumplidos)))
-    return jsonify(ok=True)
+    premio = juego.actividad("evento", evento_id, dia, str(datos.get("titulo") or "")) if datos.get("hecho", True) else None
+    return jsonify(ok=True, premio=premio)
 
 
 @app.post("/api/tareas/completar")
@@ -672,7 +776,8 @@ def api_agenda_marcar():
 def api_completar():
     datos = request.json or {}
     google().completar_tarea_id(datos["lista_id"], datos["id"])
-    return jsonify(ok=True)
+    premio = juego.actividad("tarea", f"{datos['lista_id']}:{datos['id']}", ahora().date(), str(datos.get("titulo") or ""))
+    return jsonify(ok=True, premio=premio)
 
 
 @app.post("/api/tareas/nueva")

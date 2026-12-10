@@ -1,0 +1,618 @@
+"use strict";
+// «Mi ciudad»: hábitos, misiones, logros, tienda, aprende hoy y la ciudad que crece con tu XP.
+// Usa las utilidades de app.js: $, $$, esc, api, toast, guardar, leer, ico.
+
+let juego = leer("juego", null);
+let cdTab = leer("cd-tab", "ciudad");
+let cdFiltroH = leer("cd-filtro-h", "hoy");
+let cdEdif = null;
+let cdQuiz = {};
+
+const CD_LETRAS = ["L", "M", "M", "J", "V", "S", "D"];
+const CD_DIAS = ["lun", "mar", "mie", "jue", "vie", "sab", "dom"];
+
+async function cargarCiudad() {
+  try { juego = await api("/api/juego"); guardar("juego", juego); } catch (e) { if (!juego) return; }
+  pintarCiudad();
+}
+
+async function accionJuego(ruta, cuerpo, metodo) {
+  try {
+    const r = await api(ruta, cuerpo, metodo);
+    juego = r.estado; guardar("juego", juego);
+    pintarCiudad();
+    celebrar(r.res);
+    return r.res || {};
+  } catch (e) { toast(e.message); return null; }
+}
+
+// Premio por algo hecho en otra sección (tarea, agenda, estudio, enfoque)
+function premioCiudad(res) {
+  if (!res) return;
+  celebrar(res);
+  cargarCiudad();
+}
+
+// ---------------------------------------------------------------- celebraciones
+
+function celebrar(res) {
+  if (!res) return;
+  const caja = $("#pops");
+  const pop = (txt, cls, retraso) => setTimeout(() => {
+    const d = document.createElement("div");
+    d.className = "pop " + cls; d.textContent = txt;
+    caja.appendChild(d);
+    setTimeout(() => d.remove(), 1700);
+  }, retraso);
+  if (res.xp > 0) pop(`+${res.xp} XP`, "xp", 0);
+  if (res.monedas > 0) pop(`+${res.monedas} 🪙`, "mon", 160);
+  if (res.escudo) fiesta("🛡️ Racha salvada", `Un escudo protegió tu racha (${res.escudo}).`);
+  if (res.edificio) fiesta(`🏗️ ${res.edificio.nombre} · nivel ${res.edificio.nivel}`, "Un edificio de tu ciudad creció.");
+  if (res.nivel_nuevo) fiesta(`⭐ ¡Nivel ${res.nivel_nuevo}!`, "Sigue así: tu ciudad se agranda.");
+  (res.logros || []).forEach((l) => fiesta(`${l.icono} ${l.nombre}`, `Logro desbloqueado · +${l.monedas} monedas`));
+}
+
+const colaFiesta = [];
+function fiesta(titulo, texto) {
+  colaFiesta.push([titulo, texto]);
+  if (colaFiesta.length === 1) mostrarFiesta();
+}
+function mostrarFiesta() {
+  const f = $("#fiesta");
+  if (!colaFiesta.length) { f.hidden = true; return; }
+  const [titulo, texto] = colaFiesta[0];
+  f.innerHTML = `<strong>${esc(titulo)}</strong><span>${esc(texto)}</span>`;
+  f.hidden = false;
+  f.classList.remove("ver"); void f.offsetWidth; f.classList.add("ver");
+  setTimeout(() => { colaFiesta.shift(); mostrarFiesta(); }, 2600);
+}
+
+// ---------------------------------------------------------------- pintar
+
+function pintarCiudad() {
+  if (!juego) return;
+  const pend = juego.habitos.filter((h) => !h.archivado && h.toca_hoy && !h.hecho_hoy).length;
+  $("#nav-ciudad").textContent = pend || "";
+  $("#cd-sub").textContent = `Nivel ${juego.nivel} · ${juego.xp_hoy} XP hoy`;
+  pintarStats();
+  $$("#cd-tabs .chip").forEach((b) => b.classList.toggle("on", b.dataset.t === cdTab));
+  const vistas = { ciudad: vistaMapa, habitos: vistaHabitos, misiones: vistaMisiones, logros: vistaLogros, tienda: vistaTienda, aprende: vistaAprende };
+  $("#cd-cuerpo").innerHTML = (vistas[cdTab] || vistaMapa)();
+}
+
+function pintarStats() {
+  const pct = Math.round(100 * juego.xp_nivel / juego.xp_pide);
+  $("#cd-stats").innerHTML = `
+    <div class="cd-nivel">
+      <div class="cd-anillo" style="--p:${pct}"><b>${juego.nivel}</b></div>
+      <div class="cd-nivel-txt"><strong>Nivel ${juego.nivel}</strong>
+        <div class="cd-barra"><i style="width:${pct}%"></i></div>
+        <span class="sub">${juego.xp_nivel} / ${juego.xp_pide} XP para el nivel ${juego.nivel + 1}</span></div>
+    </div>
+    <div class="cd-stat"><span>🪙</span><div><b>${juego.monedas}</b><small>monedas</small></div></div>
+    <div class="cd-stat"><span>🔥</span><div><b>${juego.dias_activos}</b><small>${juego.dias_activos === 1 ? "día activo" : "días activos"}</small></div></div>
+    <div class="cd-stat"><span>🛡️</span><div><b>${juego.escudos}</b><small>${juego.escudos === 1 ? "escudo" : "escudos"}</small></div></div>`;
+}
+
+// ---------------------------------------------------------------- la ciudad (dibujo isométrico)
+
+const T = 48, OX = 228, OY = 122;
+const iso = (x, y, z = 0) => [+((x - y) * T / 2 + OX).toFixed(1), +((x + y) * T / 4 + OY - z).toFixed(1)];
+const P = (...pts) => pts.map((p) => p.join(",")).join(" ");
+
+const LOTES = {
+  disciplina: { x: 1, y: 1, w: 2, d: 2 },
+  aprendizaje: { x: 5, y: 0, w: 2, d: 2 },
+  finanzas: { x: 7, y: 2, w: 2, d: 2 },
+  fisico: { x: 0, y: 5, w: 2, d: 2 },
+  social: { x: 2, y: 7, w: 2, d: 2 },
+  bienestar: { x: 6, y: 6, w: 2, d: 2 },
+};
+const ESTILO = {
+  aprendizaje: { izq: "#e4cfa3", der: "#cdb486", top: "#f3e6c8", techo: ["#3b6ea8", "#2c5687"] },
+  fisico: { izq: "#eeeae3", der: "#d4cdc1", top: "#f7f4ee", techo: ["#e0453a", "#b9342b"] },
+  disciplina: { izq: "#cfd6dd", der: "#aab5c0", top: "#e2e7ec", techo: ["#0f766e", "#0b5a54"] },
+  finanzas: { izq: "#e8edf1", der: "#c6d0d8", top: "#f4f7f9", techo: ["#475569", "#334155"] },
+  social: { izq: "#f0c48e", der: "#d6a468", top: "#f8dcb6", techo: ["#b45309", "#92400e"] },
+  bienestar: { izq: "#bfe9d4", der: "#9fd8bd", top: "#dcf5e9", techo: ["#34d399", "#10b981"] },
+};
+const SLOTS = {
+  arbol: [[0.5, 0.5], [3.5, 0.6], [0.6, 3.5], [8.5, 0.6], [5.6, 8.5], [8.5, 5.6], [0.6, 8.4], [3.5, 5.6]],
+  flores: [[3.0, 0.4], [0.4, 3.0], [5.3, 2.5], [2.5, 5.3], [6.5, 5.4], [5.4, 6.5]],
+  farol: [[3.85, 1.0], [5.15, 7.8], [1.0, 5.15], [7.8, 3.85], [3.85, 7.8], [7.8, 5.15]],
+  banca: [[3.35, 4.6], [5.65, 4.4], [4.4, 3.35], [4.6, 5.65]],
+};
+
+function prisma(x, y, w, d, h, z, c) {
+  const a = iso(x, y + d, z), b = iso(x + w, y + d, z), cc = iso(x + w, y, z);
+  const at = iso(x, y + d, z + h), bt = iso(x + w, y + d, z + h), ct = iso(x + w, y, z + h), dt = iso(x, y, z + h);
+  return `<polygon points="${P(a, b, bt, at)}" fill="${c.izq}"/><polygon points="${P(b, cc, ct, bt)}" fill="${c.der}"/>` +
+    `<polygon points="${P(at, bt, ct, dt)}" fill="${c.top}"/>`;
+}
+
+function piramide(x, y, w, d, z, alto, colores) {
+  const at = iso(x, y + d, z), bt = iso(x + w, y + d, z), ct = iso(x + w, y, z), dt = iso(x, y, z);
+  const ap = iso(x + w / 2, y + d / 2, z + alto);
+  return `<polygon points="${P(dt, at, ap)}" fill="${colores[1]}"/><polygon points="${P(dt, ct, ap)}" fill="${colores[1]}"/>` +
+    `<polygon points="${P(at, bt, ap)}" fill="${colores[0]}"/><polygon points="${P(bt, ct, ap)}" fill="${colores[1]}"/>`;
+}
+
+function ventanas(x, y, w, d, z, pisos, color) {
+  let s = "";
+  for (let p = 0; p < pisos; p++) {
+    const v1 = z + 5 + p * 14, v2 = v1 + 7;
+    const n = Math.max(2, Math.round(w * 2));
+    for (let i = 0; i < n; i++) {
+      const u1 = (i + 0.3) / n, u2 = (i + 0.7) / n;
+      s += `<polygon points="${P(iso(x + u1 * w, y + d, v1), iso(x + u2 * w, y + d, v1), iso(x + u2 * w, y + d, v2), iso(x + u1 * w, y + d, v2))}" fill="${color}"/>`;
+      s += `<polygon points="${P(iso(x + w, y + u1 * d, v1), iso(x + w, y + u2 * d, v1), iso(x + w, y + u2 * d, v2), iso(x + w, y + u1 * d, v2))}" fill="${color}" opacity=".85"/>`;
+    }
+  }
+  return s;
+}
+
+function toldo(x, y, w, d, z, c1, c2) {
+  // toldo a rayas sobre la cara delantera izquierda
+  let s = "";
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const u1 = i / n, u2 = (i + 1) / n;
+    s += `<polygon points="${P(iso(x + u1 * w, y + d, z), iso(x + u2 * w, y + d, z), iso(x + u2 * w, y + d + 0.3, z - 7), iso(x + u1 * w, y + d + 0.3, z - 7))}" fill="${i % 2 ? c2 : c1}"/>`;
+  }
+  return s;
+}
+
+function arbol(x, y, escala = 1) {
+  const [bx, by] = iso(x, y);
+  const r = 9 * escala;
+  return `<g class="cd-arbol"><ellipse cx="${bx}" cy="${by}" rx="${r * 0.8}" ry="${r * 0.35}" fill="rgba(0,0,0,.12)"/>` +
+    `<rect x="${bx - 1.6}" y="${by - 12 * escala}" width="3.2" height="${12 * escala}" fill="#7c4a24"/>` +
+    `<circle cx="${bx}" cy="${by - 16 * escala}" r="${r}" fill="#2f9e5b"/><circle cx="${bx - 3 * escala}" cy="${by - 19 * escala}" r="${r * 0.6}" fill="#43b96e"/></g>`;
+}
+
+function dibujarEdificio(cat, nivel, noche) {
+  const L = LOTES[cat], e = ESTILO[cat];
+  const luz = noche ? "#fde68a" : "#9cc3e6";
+  const [cx, cy] = iso(L.x + L.w / 2, L.y + L.d / 2);
+  let s = `<g class="cd-lote${cdEdif === cat ? " sel" : ""}" data-cat="${cat}" role="button" tabindex="0" aria-label="${esc(juego.categorias[cat].edificio)}">`;
+  // terreno
+  s += `<polygon points="${P(iso(L.x, L.y), iso(L.x + L.w, L.y), iso(L.x + L.w, L.y + L.d), iso(L.x, L.y + L.d))}" fill="${nivel ? "#7fc98f" : "#c9a97b"}" stroke="rgba(0,0,0,.08)"/>`;
+  if (!nivel) {
+    for (const [u, v] of [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]) {
+      const [px, py] = iso(L.x + u * L.w, L.y + v * L.d);
+      s += `<rect x="${px - 1}" y="${py - 9}" width="2" height="9" fill="#8b5e34"/>`;
+    }
+    s += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="16">🚧</text></g>`;
+    return s;
+  }
+  const m = 0.18, x = L.x + m, y = L.y + m, w = L.w - 2 * m, d = L.d - 2 * m;
+  let techo = 0;
+  if (cat === "bienestar") {
+    // jardín: setos, flores y un invernadero desde el nivel 3
+    s += prisma(L.x + 0.1, L.y + 0.1, L.w - 0.2, 0.18, 6, 0, { izq: "#2f9e5b", der: "#25844b", top: "#43b96e" });
+    s += prisma(L.x + 0.1, L.y + 0.1, 0.18, L.d - 0.2, 6, 0, { izq: "#2f9e5b", der: "#25844b", top: "#43b96e" });
+    if (nivel >= 3) s += `<g opacity=".85">${prisma(L.x + 0.7, L.y + 0.5, 0.9, 0.8, 16, 0, { izq: "#a7f3d0", der: "#6ee7b7", top: "#d1fae5" })}</g>` +
+      piramide(L.x + 0.7, L.y + 0.5, 0.9, 0.8, 16, 9, ["#d1fae5", "#a7f3d0"]);
+    const flores = ["#f472b6", "#facc15", "#fb7185", "#a78bfa"];
+    for (let i = 0; i < 3 + nivel; i++) {
+      const [px, py] = iso(L.x + 0.4 + (i * 0.37) % 1.4, L.y + 1.2 + ((i * 0.53) % 0.7));
+      s += `<circle cx="${px}" cy="${py - 2}" r="2.6" fill="${flores[i % 4]}"/>`;
+    }
+    for (let i = 0; i < Math.min(4, nivel); i++) s += arbol(L.x + 0.45 + (i % 2) * 1.1, L.y + 0.45 + Math.floor(i / 2) * 1.15, 0.75);
+    techo = nivel >= 3 ? 30 : 14;
+  } else if (cat === "disciplina") {
+    // torre del reloj: base ancha y torre angosta que crece
+    const hb = 16, ht = 22 + 12 * nivel;
+    s += prisma(x, y, w, d, hb, 0, e) + ventanas(x, y, w, d, 0, 1, luz);
+    const tx = L.x + 0.6, ty = L.y + 0.6, tw = 0.8, td = 0.8;
+    s += prisma(tx, ty, tw, td, ht, hb, e);
+    const [rx, ry] = iso(tx + tw / 2, ty + td, hb + ht - 12);
+    s += `<ellipse cx="${rx}" cy="${ry}" rx="6.5" ry="6" fill="#fff" stroke="#0f766e" stroke-width="1.4"/>` +
+      `<path d="M${rx} ${ry}v-4M${rx} ${ry}l3 1.5" stroke="#0b2233" stroke-width="1.3" stroke-linecap="round"/>`;
+    s += piramide(tx, ty, tw, td, hb + ht, 18, e.techo);
+    techo = hb + ht + 18;
+  } else {
+    const pisos = Math.min(4, 1 + Math.floor(nivel / 2));
+    const h = 10 + pisos * 14;
+    s += prisma(x, y, w, d, h, 0, e) + ventanas(x, y, w, d, 0, pisos, luz);
+    if (cat === "finanzas" || cat === "aprendizaje") {
+      // columnas en la fachada
+      for (let i = 1; i < 5; i++) {
+        const [a1, b1] = iso(x + (i / 5) * w, y + d, 0), [, b2] = iso(x + (i / 5) * w, y + d, 12);
+        s += `<line x1="${a1}" y1="${b1}" x2="${a1}" y2="${b2}" stroke="#fff" stroke-width="2.4" opacity=".9"/>`;
+      }
+    }
+    if (cat === "fisico") s += toldo(x, y, w, d, 13, "#e0453a", "#fff");
+    if (cat === "social") s += toldo(x, y, w, d, 13, "#f97316", "#fff7ed");
+    const alto = cat === "fisico" ? 10 : 16;
+    s += piramide(x, y, w, d, h, alto, e.techo);
+    techo = h + alto;
+    if (nivel >= 5) s += prisma(x + w - 0.55, y + 0.05, 0.5, 0.5, 14, h, e) + piramide(x + w - 0.55, y + 0.05, 0.5, 0.5, h + 14, 8, e.techo);
+  }
+  // bandera desde el nivel 4, estrella en el 6
+  const [ax, ay] = iso(L.x + L.w / 2, L.y + L.d / 2, techo);
+  if (nivel >= 4) s += `<line x1="${ax}" y1="${ay}" x2="${ax}" y2="${ay - 16}" stroke="#475569" stroke-width="1.4"/><path d="M${ax} ${ay - 16}h10l-3 3 3 3h-10z" fill="#0ea5e9"/>`;
+  if (nivel >= 6) s += `<text x="${ax}" y="${ay - 20}" text-anchor="middle" font-size="12">⭐</text>`;
+  // letrero con ícono y nivel
+  s += `<g class="cd-letrero"><rect x="${cx - 19}" y="${cy + 14}" width="38" height="16" rx="8" fill="rgba(255,255,255,.92)" stroke="rgba(11,34,51,.12)"/>` +
+    `<text x="${cx - 7}" y="${cy + 26}" text-anchor="middle" font-size="10">${juego.categorias[cat].icono}</text>` +
+    `<text x="${cx + 8}" y="${cy + 26}" text-anchor="middle" font-size="10" font-weight="700" fill="#0b2233">${nivel}</text></g>`;
+  return s + "</g>";
+}
+
+function svgCiudad() {
+  const noche = juego.hora >= 19 || juego.hora < 6;
+  let s = `<svg class="cd-svg" viewBox="0 14 456 346" role="img" aria-label="Tu ciudad: los edificios crecen con tu XP">`;
+  // isla
+  s += `<polygon points="${P(iso(0, 9), iso(9, 9), iso(9, 9, -12), iso(0, 9, -12))}" fill="#8a6a44"/>` +
+    `<polygon points="${P(iso(9, 0), iso(9, 9), iso(9, 9, -12), iso(9, 0, -12))}" fill="#6f5436"/>` +
+    `<polygon points="${P(iso(0, 0), iso(9, 0), iso(9, 9), iso(0, 9))}" fill="${noche ? "#3f7d5a" : "#8fd19e"}"/>`;
+  // calles
+  s += `<polygon points="${P(iso(4, 0), iso(5, 0), iso(5, 9), iso(4, 9))}" fill="${noche ? "#4b5563" : "#9ca3af"}"/>` +
+    `<polygon points="${P(iso(0, 4), iso(9, 4), iso(9, 5), iso(0, 5))}" fill="${noche ? "#4b5563" : "#9ca3af"}"/>` +
+    `<line x1="${iso(4.5, 0)[0]}" y1="${iso(4.5, 0)[1]}" x2="${iso(4.5, 9)[0]}" y2="${iso(4.5, 9)[1]}" stroke="#f8fafc" stroke-dasharray="6 6" stroke-width="1.2" opacity=".7"/>` +
+    `<line x1="${iso(0, 4.5)[0]}" y1="${iso(0, 4.5)[1]}" x2="${iso(9, 4.5)[0]}" y2="${iso(9, 4.5)[1]}" stroke="#f8fafc" stroke-dasharray="6 6" stroke-width="1.2" opacity=".7"/>`;
+  // plaza
+  s += `<polygon points="${P(iso(3, 3), iso(6, 3), iso(6, 6), iso(3, 6))}" fill="${noche ? "#9ca3af" : "#e7e1d6"}" stroke="#cbbfa9"/>`;
+  // objetos ordenados de atrás hacia adelante
+  const objetos = [];
+  for (const b of juego.edificios) {
+    const L = LOTES[b.cat];
+    objetos.push([L.x + L.y + L.w + L.d, dibujarEdificio(b.cat, b.nivel, noche)]);
+  }
+  const deco = juego.decor || {};
+  const arboles = Math.min(SLOTS.arbol.length, 2 + (deco.arbol || 0));
+  SLOTS.arbol.slice(0, arboles).forEach(([x, y]) => objetos.push([x + y, arbol(x, y)]));
+  SLOTS.flores.slice(0, deco.flores || 0).forEach(([x, y]) => {
+    const [px, py] = iso(x, y);
+    objetos.push([x + y, `<ellipse cx="${px}" cy="${py}" rx="7" ry="3.5" fill="#8b5e34"/><circle cx="${px - 3}" cy="${py - 3}" r="2.6" fill="#f472b6"/><circle cx="${px + 2}" cy="${py - 4}" r="2.6" fill="#facc15"/><circle cx="${px + 4}" cy="${py - 1}" r="2.4" fill="#fb7185"/>`]);
+  });
+  SLOTS.farol.slice(0, deco.farol || 0).forEach(([x, y]) => {
+    const [px, py] = iso(x, y);
+    objetos.push([x + y, (noche ? `<circle cx="${px}" cy="${py - 20}" r="11" fill="#fde68a" opacity=".35"/>` : "") +
+      `<rect x="${px - 1}" y="${py - 20}" width="2" height="20" fill="#334155"/><circle cx="${px}" cy="${py - 21}" r="3" fill="${noche ? "#fde68a" : "#e2e8f0"}" stroke="#334155"/>`]);
+  });
+  SLOTS.banca.slice(0, deco.banca || 0).forEach(([x, y]) => {
+    objetos.push([x + y, prisma(x - 0.25, y - 0.08, 0.5, 0.16, 4, 0, { izq: "#a16207", der: "#854d0e", top: "#ca8a04" })]);
+  });
+  if (deco.fuente) {
+    const [px, py] = iso(4.5, 4.5);
+    objetos.push([9, `<ellipse cx="${px}" cy="${py}" rx="22" ry="11" fill="#cbd5e1" stroke="#94a3b8"/><ellipse cx="${px}" cy="${py - 1}" rx="17" ry="8" fill="#60a5fa"/>` +
+      `<rect x="${px - 2}" y="${py - 14}" width="4" height="13" fill="#cbd5e1"/><path d="M${px} ${py - 14}q-7 -6 -10 4M${px} ${py - 14}q7 -6 10 4" stroke="#93c5fd" stroke-width="2" fill="none"/>`]);
+  }
+  if (deco.estatua) {
+    const x = 3.6, y = 3.6;
+    objetos.push([x + y, prisma(x - 0.2, y - 0.2, 0.4, 0.4, 8, 0, { izq: "#cbd5e1", der: "#94a3b8", top: "#e2e8f0" }) +
+      `<text x="${iso(x, y)[0]}" y="${iso(x, y)[1] - 9}" text-anchor="middle" font-size="16">🗿</text>`]);
+  }
+  objetos.sort((a, b) => a[0] - b[0]).forEach(([, o]) => { s += o; });
+  return s + "</svg>";
+}
+
+const ORI = `<svg class="cd-ori-svg" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g-ori" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#0d9488"/></linearGradient></defs>
+<ellipse cx="32" cy="60" rx="15" ry="3" fill="rgba(0,0,0,.14)"/><path d="M32 13q4-9 13-8q-2 8-13 9z" fill="#22c55e"/><circle cx="32" cy="35" r="22" fill="url(#g-ori)"/>
+<circle cx="24" cy="32" r="7" fill="#fff"/><circle cx="40" cy="32" r="7" fill="#fff"/><circle cx="25.5" cy="33" r="3.6" fill="#0b2233"/><circle cx="41.5" cy="33" r="3.6" fill="#0b2233"/>
+<circle cx="26.5" cy="31.6" r="1.2" fill="#fff"/><circle cx="42.5" cy="31.6" r="1.2" fill="#fff"/><path d="M27 43q5 4 10 0" stroke="#0b2233" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<circle cx="17" cy="40" r="3" fill="#fda4af" opacity=".7"/><circle cx="47" cy="40" r="3" fill="#fda4af" opacity=".7"/></svg>`;
+
+function vistaMapa() {
+  const noche = juego.hora >= 19 || juego.hora < 6;
+  const sel = cdEdif && juego.edificios.find((b) => b.cat === cdEdif);
+  let detalle = "";
+  if (sel) {
+    const falta = sel.hasta ? sel.hasta - sel.xp : 0;
+    detalle = `<div class="cd-detalle"><strong>${sel.icono} ${esc(sel.edificio)} · nivel ${sel.nivel}</strong>
+      <span>${sel.hasta ? `Le faltan ${falta} XP de ${esc(sel.corto)} para el nivel ${sel.nivel + 1}.` : "¡Nivel máximo!"} Crece con tus hábitos y misiones de ${esc(sel.nombre.toLowerCase())}${sel.cat === "aprendizaje" ? ", los bloques de estudio y «Aprende hoy»" : sel.cat === "disciplina" ? ", las tareas completadas y los bloques de enfoque" : ""}.</span></div>`;
+  }
+  const edificios = juego.edificios.map((b) => {
+    const pct = b.hasta ? Math.round(100 * (b.xp - b.desde) / (b.hasta - b.desde)) : 100;
+    return `<button class="card cd-edif${cdEdif === b.cat ? " sel" : ""}" data-acc="edif" data-cat="${b.cat}">
+      <span class="cd-edif-ico">${b.icono}</span>
+      <span class="cd-edif-txt"><strong>${esc(b.edificio)}</strong><small>${b.nivel ? "Nivel " + b.nivel : "En obra"} · ${esc(b.corto)}</small>
+      <span class="cd-barra fina"><i style="width:${pct}%"></i></span></span></button>`;
+  }).join("");
+  return `<div class="card cd-mapa${noche ? " noche" : ""}">${svgCiudad()}
+      <div class="cd-ori">${ORI}<p>${esc(juego.mascota)}</p></div>${detalle}</div>
+    <div class="cd-edificios">${edificios}</div>
+    <p class="cd-nota">Cada hábito, misión, tarea completada o bloque de estudio da XP a su categoría y hace crecer su edificio. Con las monedas decoras la ciudad en la tienda.</p>`;
+}
+
+// ---------------------------------------------------------------- hábitos
+
+function selectCategorias(valor) {
+  return Object.entries(juego.categorias).map(([k, c]) => `<option value="${k}"${k === valor ? " selected" : ""}>${c.icono} ${esc(c.nombre)}</option>`).join("");
+}
+function selectDificultad(valor, mision) {
+  const xp = mision ? { facil: 15, media: 25, dificil: 40 } : null;
+  return Object.entries(juego.dificultades).map(([k, d]) => `<option value="${k}"${k === valor ? " selected" : ""}>${d.nombre} · +${xp ? xp[k] : d.xp} XP</option>`).join("");
+}
+
+function tarjetaHabito(h) {
+  const hecho = h.hecho_hoy;
+  const c = juego.categorias[h.categoria];
+  const semana = h.semana.map((d, i) => `<i class="d-${d.estado}" title="${d.fecha}">${CD_LETRAS[(new Date(d.fecha + "T12:00").getDay() + 6) % 7]}</i>`).join("");
+  const ayer = h.semana[5];
+  const puedeAyer = !h.hecho_ayer && !h.archivado && (ayer.estado === "fallo" || (h.frecuencia.tipo === "semana" && ayer.estado === "libre"));
+  const semanal = h.frecuencia.tipo === "semana" ? ` · ${h.semana_hechos}/${h.frecuencia.veces} esta semana` : "";
+  return `<div class="card cd-h${hecho ? " hecho" : ""}${h.archivado ? " archivado" : ""}">
+    <button class="cd-check ${hecho || ""}" data-acc="marcar" data-id="${h.id}" title="${hecho ? "Desmarcar" : "Marcar como hecho"}" aria-label="${hecho ? "Desmarcar" : "Marcar"} ${esc(h.nombre)}"${h.archivado ? " disabled" : ""}>${hecho ? ico("check") : ""}</button>
+    <div class="cd-h-cuerpo">
+      <div class="cd-h-tit"><strong>${esc(h.nombre)}</strong>${h.racha > 0 ? `<span class="cd-racha">🔥 ${h.racha}</span>` : ""}${hecho === "minimo" ? `<span class="cd-tag">mínimo</span>` : ""}</div>
+      <div class="cd-h-meta">${c.icono} ${esc(c.corto)} · +${h.xp} XP · +${h.monedas} 🪙 · ${esc(h.frecuencia_txt)}${semanal}</div>
+      ${h.cuando ? `<div class="cd-h-cuando">⏰ ${esc(h.cuando)}</div>` : ""}
+      ${h.racha_salvable && !hecho ? `<div class="cd-aviso">🛡️ Márcalo hoy y un escudo salva tu racha de ${h.racha_salvable}.</div>` : ""}
+      <div class="cd-h-acc">
+        ${!hecho && h.minimo && !h.archivado ? `<button class="chip" data-acc="minimo" data-id="${h.id}">Solo el mínimo: ${esc(h.minimo)}</button>` : ""}
+        ${puedeAyer ? `<button class="chip" data-acc="ayer" data-id="${h.id}">Lo hice ayer</button>` : ""}
+        <details class="cd-mas"><summary class="chip" aria-label="Más opciones">···</summary><div>
+          <button class="chip" data-acc="archivar" data-id="${h.id}">${h.archivado ? "Reactivar" : "Archivar"}</button>
+          <button class="chip peligro" data-acc="borrar-h" data-id="${h.id}">Borrar</button></div></details>
+      </div>
+    </div>
+    <div class="cd-h-lado">
+      <div class="cd-semana" aria-label="Últimos 7 días">${semana}</div>
+      <div class="cd-fuerza" style="--p:${h.fuerza}" title="Fuerza del hábito: sube con la constancia y baja de a poco si fallas"><b>${h.fuerza}%</b><small>fuerza</small></div>
+    </div>
+  </div>`;
+}
+
+function vistaHabitos() {
+  const activos = juego.habitos.filter((h) => !h.archivado);
+  const lista = juego.habitos.filter((h) => cdFiltroH === "archivados" ? h.archivado
+    : !h.archivado && (cdFiltroH === "todos" || h.toca_hoy || h.hecho_hoy));
+  const hechos = activos.filter((h) => h.hecho_hoy).length, tocan = activos.filter((h) => h.toca_hoy || h.hecho_hoy).length;
+  const dias = CD_DIAS.map((d, i) => `<label class="cd-dia"><input type="checkbox" name="dias" value="${d}"><span>${CD_LETRAS[i]}</span></label>`).join("");
+  let vacio = "";
+  if (!lista.length) {
+    vacio = cdFiltroH === "archivados" ? `<p class="vacio">No tienes hábitos archivados.</p>`
+      : activos.length ? `<p class="vacio">Hoy no te toca ningún hábito. Mira «Todos» o las misiones del día.</p>`
+        : `<div class="card cd-vacio">${ORI}<div><strong>Empieza con uno pequeño</strong><p>Crea tu primer hábito aquí o pídeselo a Claude en tu chat de Orga: «créame el hábito leer 10 páginas después de cenar».</p></div></div>`;
+  }
+  return `<div class="cd-barra-sup">
+      <div class="filtros" role="group" aria-label="Filtrar hábitos">
+        <button class="chip${cdFiltroH === "hoy" ? " on" : ""}" data-acc="filtro-h" data-f="hoy">Para hoy${tocan ? ` · ${hechos}/${tocan}` : ""}</button>
+        <button class="chip${cdFiltroH === "todos" ? " on" : ""}" data-acc="filtro-h" data-f="todos">Todos</button>
+        <button class="chip${cdFiltroH === "archivados" ? " on" : ""}" data-acc="filtro-h" data-f="archivados">Archivados</button>
+      </div>
+    </div>
+    <details class="card cd-form"${activos.length ? "" : " open"}><summary>${ico("mas")}Nuevo hábito</summary>
+      <form data-form="habito">
+        <label>Nombre<input type="text" name="nombre" maxlength="80" placeholder="Ej.: Estudiar 25 minutos" required></label>
+        <div class="cd-fila">
+          <label>Categoría<select name="categoria">${selectCategorias("aprendizaje")}</select></label>
+          <label>Dificultad<select name="dificultad">${selectDificultad("media")}</select></label>
+        </div>
+        <label>¿Cada cuánto?<select name="tipo"><option value="diario">Cada día</option><option value="dias">Algunos días</option><option value="semana">Unas veces por semana</option></select></label>
+        <div class="cd-dias" data-ver="dias" hidden>${dias}</div>
+        <label data-ver="semana" hidden>Veces por semana<input type="number" name="veces" min="1" max="6" value="3"></label>
+        <label>¿Cuándo lo harás? <small>Un momento concreto ayuda mucho a cumplirlo</small><input type="text" name="cuando" maxlength="120" placeholder="Después de almorzar · 7:00 pm"></label>
+        <label>Versión mínima para días difíciles <small>Cuenta para la racha con la mitad del premio</small><input type="text" name="minimo" maxlength="80" placeholder="Solo 5 minutos"></label>
+        <button class="btn" type="submit">${ico("mas")}Crear hábito</button>
+      </form>
+    </details>
+    <div class="cd-lista">${lista.map(tarjetaHabito).join("")}${vacio}</div>`;
+}
+
+// ---------------------------------------------------------------- misiones
+
+function tarjetaMision(m) {
+  const c = juego.categorias[m.categoria];
+  const hecha = m.hecha;
+  return `<div class="card cd-m${hecha ? " hecha" : ""}">
+    <div class="cd-m-cab"><span class="cd-m-ico">${c.icono}</span><small>${esc(c.corto)} · ${juego.dificultades[m.dificultad].nombre}${m.fecha ? ` · para el ${esc(fechaCorta(m.fecha))}` : ""}</small>
+      ${!m.sugerida ? `<button class="icon-btn cd-x" data-acc="borrar-m" data-id="${m.id}" title="Borrar misión" aria-label="Borrar misión">${ico("x")}</button>` : ""}</div>
+    <strong>${esc(m.titulo)}</strong>
+    ${m.descripcion ? `<p>${esc(m.descripcion)}</p>` : ""}
+    <div class="cd-m-pie"><span class="cd-tag">+${m.xp} XP</span><span class="cd-tag">+${m.monedas} 🪙</span>
+      ${hecha ? `<span class="cd-ok">${ico("check")}Hecha</span>` : `<button class="btn chico verde" data-acc="mision" data-id="${m.id}">Marcar como hecha</button>`}</div>
+  </div>`;
+}
+
+function fechaCorta(f) {
+  const d = new Date(f + "T12:00");
+  return d.toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
+}
+
+function vistaMisiones() {
+  const pend = juego.misiones.propias.filter((m) => !m.hecha), hechas = juego.misiones.propias.filter((m) => m.hecha);
+  return `<h2 class="cd-h2">Misiones del día <small>cambian cada día</small></h2>
+    <div class="cd-misiones">${juego.misiones.sugeridas.map(tarjetaMision).join("")}</div>
+    <h2 class="cd-h2">Tus misiones <small>retos de una sola vez</small></h2>
+    <details class="card cd-form"><summary>${ico("mas")}Nueva misión</summary>
+      <form data-form="mision">
+        <label>Misión<input type="text" name="titulo" maxlength="120" placeholder="Ej.: Terminar el ensayo de PEPAL" required></label>
+        <div class="cd-fila">
+          <label>Categoría<select name="categoria">${selectCategorias("disciplina")}</select></label>
+          <label>Dificultad<select name="dificultad">${selectDificultad("media", true)}</select></label>
+        </div>
+        <label>Para cuándo <small>(opcional)</small><input type="date" name="fecha"></label>
+        <button class="btn" type="submit">${ico("mas")}Crear misión</button>
+      </form>
+    </details>
+    <div class="cd-misiones">${pend.map(tarjetaMision).join("") || `<p class="vacio">No tienes misiones propias pendientes. Puedes pedirle a Claude: «créame la misión terminar el informe para el viernes».</p>`}</div>
+    ${hechas.length ? `<h2 class="cd-h2">Hechas esta semana</h2><div class="cd-misiones">${hechas.map(tarjetaMision).join("")}</div>` : ""}`;
+}
+
+// ---------------------------------------------------------------- logros y rachas
+
+function vistaLogros() {
+  const c = juego.contadores || {};
+  const fechas = Object.keys(juego.actividad);
+  const offset = (new Date(fechas[0] + "T12:00").getDay() + 6) % 7;
+  const nivelCalor = (xp) => xp <= 0 ? 0 : xp <= 20 ? 1 : xp <= 50 ? 2 : xp <= 100 ? 3 : 4;
+  const celdas = Array(offset).fill(`<i class="vacia"></i>`).concat(fechas.map((f) =>
+    `<i class="c${nivelCalor(juego.actividad[f])}" title="${f}: ${juego.actividad[f]} XP"></i>`)).join("");
+  const horas = Math.round((c.minutos_estudio || 0) / 6) / 10;
+  const logros = juego.logros.map((l) => {
+    const pct = Math.round(100 * l.avance / l.meta);
+    return `<div class="card cd-logro${l.fecha ? " ok" : ""}"><span class="cd-logro-ico">${l.icono}</span>
+      <div><strong>${esc(l.nombre)}</strong><small>${esc(l.desc)}</small>
+      ${l.fecha ? `<small class="cd-logro-fecha">Desbloqueado el ${esc(fechaCorta(l.fecha))} · +${l.monedas} 🪙</small>`
+        : `<span class="cd-barra fina"><i style="width:${pct}%"></i></span><small>${l.avance} / ${l.meta} · +${l.monedas} 🪙</small>`}</div></div>`;
+  }).join("");
+  const hist = juego.historial.map((h) => `<li><span>${esc(h.motivo)}</span><b>+${h.xp} XP · +${h.monedas} 🪙</b></li>`).join("");
+  return `<div class="cd-resumen">
+      <div class="card"><b>${juego.mejor_racha}</b><small>mejor racha</small></div>
+      <div class="card"><b>${juego.dias_activos}</b><small>días activos seguidos</small></div>
+      <div class="card"><b>${c.habitos || 0}</b><small>hábitos marcados</small></div>
+      <div class="card"><b>${horas}</b><small>horas de estudio</small></div>
+    </div>
+    <div class="card"><div class="card-head"><h2>Tus últimas 12 semanas</h2><span class="sub">XP por día</span></div>
+      <div class="cd-calor">${celdas}</div>
+      <div class="cd-leyenda">Menos <i class="c0"></i><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i> Más</div></div>
+    <h2 class="cd-h2">Logros <small>${juego.logros.filter((l) => l.fecha).length} de ${juego.logros.length}</small></h2>
+    <div class="cd-logros">${logros}</div>
+    ${hist ? `<div class="card"><div class="card-head"><h2>Lo último que ganaste</h2></div><ul class="cd-hist">${hist}</ul></div>` : ""}`;
+}
+
+// ---------------------------------------------------------------- tienda
+
+function vistaTienda() {
+  const items = juego.tienda.map((t) => {
+    const lleno = t.tengo >= t.max, falta = t.costo > juego.monedas;
+    return `<div class="card cd-item"><span class="cd-item-ico">${t.icono}</span><strong>${esc(t.nombre)}</strong><small>${esc(t.desc)}</small>
+      <small class="cd-tengo">Tienes ${t.tengo} de ${t.max}</small>
+      <button class="btn chico${falta || lleno ? " sec" : ""}" data-acc="comprar" data-id="${t.id}"${falta || lleno ? " disabled" : ""}>${lleno ? "Completo" : `${t.costo} 🪙`}</button></div>`;
+  }).join("");
+  const propias = juego.recompensas.map((r) => `<div class="card cd-rec"><div><strong>${esc(r.nombre)}</strong><small>${r.costo} 🪙</small></div>
+      <button class="btn chico${r.costo > juego.monedas ? " sec" : ""}" data-acc="canjear" data-id="${r.id}"${r.costo > juego.monedas ? " disabled" : ""}>Canjear</button>
+      <button class="icon-btn cd-x" data-acc="borrar-r" data-id="${r.id}" title="Quitar" aria-label="Quitar recompensa">${ico("x")}</button></div>`).join("");
+  const canjes = juego.canjes.map((c) => `<li><span>${esc(c.nombre)}</span><b>${esc(fechaCorta(c.fecha))} · −${c.costo} 🪙</b></li>`).join("");
+  return `<div class="card cd-saldo"><span>🪙</span><div><b>${juego.monedas}</b><small>monedas para gastar</small></div></div>
+    <h2 class="cd-h2">Para tu ciudad</h2>
+    <div class="cd-items">${items}</div>
+    <h2 class="cd-h2">Tus recompensas <small>date un gusto cuando lo ganes</small></h2>
+    <div class="cd-recs">${propias || `<p class="vacio">Agrega premios reales: «Ver un capítulo», «Pedir pizza», «Una tarde libre».</p>`}</div>
+    <form class="card cd-form-linea" data-form="recompensa">
+      <input type="text" name="nombre" maxlength="60" placeholder="Ej.: Ver un capítulo" required aria-label="Recompensa">
+      <input type="number" name="costo" min="5" max="5000" value="100" aria-label="Costo en monedas">
+      <button class="btn" type="submit">${ico("mas")}Agregar</button>
+    </form>
+    ${canjes ? `<div class="card"><div class="card-head"><h2>Canjes recientes</h2></div><ul class="cd-hist">${canjes}</ul></div>` : ""}`;
+}
+
+// ---------------------------------------------------------------- aprende hoy
+
+function vistaAprende() {
+  const a = juego.aprende, p = a.pildora;
+  let quiz;
+  if (a.quiz) {
+    const res = a.quiz.resultado;
+    quiz = `<p class="cd-quiz-nota">Hoy acertaste <b>${a.quiz.buenas} de ${res.length}</b>. Vuelve mañana por 5 preguntas nuevas.</p>` +
+      a.preguntas.map((q, i) => {
+        const r = res[i];
+        return `<div class="cd-q"><strong>${i + 1}. ${esc(q.pregunta)}</strong>
+          ${q.opciones.map((o, k) => `<div class="cd-op${k === r.correcta ? " bien" : k === r.elegida ? " mal" : ""}">${esc(o)}</div>`).join("")}
+          <small>${r.ok ? "✅" : "❌"} ${esc(r.explicacion)}</small></div>`;
+      }).join("");
+  } else {
+    quiz = `<form data-form="quiz">` + a.preguntas.map((q, i) => `<fieldset class="cd-q"><legend>${i + 1}. ${esc(q.pregunta)}</legend>
+        ${q.opciones.map((o, k) => `<label class="cd-op"><input type="radio" name="q${i}" value="${k}"${cdQuiz[i] === k ? " checked" : ""}><span>${esc(o)}</span></label>`).join("")}</fieldset>`).join("") +
+      `<button class="btn" type="submit">Revisar respuestas</button><small class="sub">Hasta +30 XP de Aprendizaje · una vez al día</small></form>`;
+  }
+  return `<div class="card cd-pildora"><div class="cd-pildora-cab"><span>💡</span><div><small>Píldora del día · ${esc(p.tema)}</small><h2>${esc(p.titulo)}</h2></div></div>
+      <p>${esc(p.texto)}</p>
+      ${a.pildora_leida ? `<span class="cd-ok">${ico("check")}Leída hoy</span>` : `<button class="btn chico" data-acc="pildora">Lo leí · +5 XP</button>`}</div>
+    <div class="card cd-quiz"><div class="card-head"><h2>Cuestionario diario</h2><span class="sub">5 preguntas rápidas</span></div>${quiz}</div>`;
+}
+
+// ---------------------------------------------------------------- eventos
+
+$("#cd-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-t]");
+  if (!b) return;
+  cdTab = b.dataset.t; guardar("cd-tab", cdTab);
+  pintarCiudad();
+});
+
+$("#cd-cuerpo").addEventListener("click", async (e) => {
+  const lote = e.target.closest(".cd-lote");
+  if (lote) { cdEdif = cdEdif === lote.dataset.cat ? null : lote.dataset.cat; pintarCiudad(); return; }
+  const b = e.target.closest("[data-acc]");
+  if (!b || b.disabled) return;
+  const id = b.dataset.id, acc = b.dataset.acc;
+  const h = id && juego.habitos.find((x) => x.id === id);
+  const ruta = (x) => `/api/juego/habitos/${encodeURIComponent(x)}`;
+  if (acc === "edif") { cdEdif = cdEdif === b.dataset.cat ? null : b.dataset.cat; pintarCiudad(); return; }
+  if (acc === "filtro-h") { cdFiltroH = b.dataset.f; guardar("cd-filtro-h", cdFiltroH); pintarCiudad(); return; }
+  b.disabled = true;
+  if (acc === "marcar") {
+    const r = await accionJuego(ruta(id) + "/marcar", h.hecho_hoy ? { deshacer: true } : { modo: "completo" });
+    if (r && r.mensaje && !h.hecho_hoy && r.racha >= 2) toast(`Racha de ${r.racha}. ¡Sigue así!`);
+  } else if (acc === "minimo") {
+    await accionJuego(ruta(id) + "/marcar", { modo: "minimo" });
+  } else if (acc === "ayer") {
+    const r = await accionJuego(ruta(id) + "/marcar", { dia: "ayer" });
+    if (r && r.mensaje) toast("Marcado como hecho ayer");
+  } else if (acc === "archivar") {
+    const r = await accionJuego("/api/juego/habitos", { id, archivado: !h.archivado });
+    if (r) toast(h.archivado ? "Hábito reactivado" : "Hábito archivado: no cuenta ni rompe rachas");
+  } else if (acc === "borrar-h") {
+    if (confirm(`¿Borrar «${h.nombre}» y todo su historial? Si solo quieres pausarlo, mejor archívalo.`)) {
+      if (await accionJuego(ruta(id), undefined, "DELETE")) toast("Hábito borrado");
+    } else b.disabled = false;
+  } else if (acc === "mision") {
+    await accionJuego(`/api/juego/misiones/${encodeURIComponent(id)}/completar`, {});
+  } else if (acc === "borrar-m") {
+    if (confirm("¿Borrar esta misión?")) await accionJuego(`/api/juego/misiones/${encodeURIComponent(id)}`, undefined, "DELETE");
+    else b.disabled = false;
+  } else if (acc === "comprar" || acc === "canjear") {
+    const r = await accionJuego("/api/juego/comprar", { item: id });
+    if (r && r.mensaje) fiesta(acc === "canjear" ? "🎁 ¡A disfrutarlo!" : "🛍️ Compra hecha", r.mensaje);
+  } else if (acc === "borrar-r") {
+    await accionJuego(`/api/juego/recompensas/${encodeURIComponent(id)}`, undefined, "DELETE");
+  } else if (acc === "pildora") {
+    await accionJuego("/api/juego/pildora", {});
+  }
+});
+
+$("#cd-cuerpo").addEventListener("change", (e) => {
+  if (e.target.name === "tipo") {
+    const form = e.target.form;
+    form.querySelectorAll("[data-ver]").forEach((el) => { el.hidden = el.dataset.ver !== e.target.value; });
+  }
+  const m = /^q(\d)$/.exec(e.target.name || "");
+  if (m) cdQuiz[m[1]] = Number(e.target.value);
+});
+
+$("#cd-cuerpo").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, fd = new FormData(f), tipo = f.dataset.form;
+  const boton = f.querySelector("[type=submit]");
+  if (boton) boton.disabled = true;
+  if (tipo === "habito") {
+    let frecuencia = "diario";
+    if (fd.get("tipo") === "dias") {
+      const dias = fd.getAll("dias");
+      if (!dias.length) { toast("Elige al menos un día"); boton.disabled = false; return; }
+      frecuencia = dias.join(",");
+    } else if (fd.get("tipo") === "semana") frecuencia = `semana:${fd.get("veces") || 3}`;
+    const r = await accionJuego("/api/juego/habitos", {
+      nombre: fd.get("nombre"), categoria: fd.get("categoria"), dificultad: fd.get("dificultad"),
+      frecuencia, cuando: fd.get("cuando"), minimo: fd.get("minimo"),
+    });
+    if (r) { toast("Hábito creado"); cdFiltroH = "todos"; guardar("cd-filtro-h", cdFiltroH); pintarCiudad(); }
+  } else if (tipo === "mision") {
+    const r = await accionJuego("/api/juego/misiones", { titulo: fd.get("titulo"), categoria: fd.get("categoria"), dificultad: fd.get("dificultad"), fecha: fd.get("fecha") });
+    if (r) toast("Misión creada");
+  } else if (tipo === "recompensa") {
+    const r = await accionJuego("/api/juego/recompensas", { nombre: fd.get("nombre"), costo: Number(fd.get("costo")) });
+    if (r) toast("Recompensa agregada a la tienda");
+  } else if (tipo === "quiz") {
+    const n = juego.aprende.preguntas.length;
+    const resp = [...Array(n).keys()].map((i) => fd.get("q" + i));
+    if (resp.some((x) => x === null)) { toast("Responde las 5 preguntas"); boton.disabled = false; return; }
+    const r = await accionJuego("/api/juego/quiz", { respuestas: resp.map(Number) });
+    if (r && r.buenas !== undefined) { cdQuiz = {}; toast(`Acertaste ${r.buenas} de ${n}`); }
+  }
+  if (boton && document.body.contains(boton)) boton.disabled = false;
+});
+
+$("#cd-cuerpo").addEventListener("keydown", (e) => {
+  const lote = e.target.closest && e.target.closest(".cd-lote");
+  if (lote && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); cdEdif = cdEdif === lote.dataset.cat ? null : lote.dataset.cat; pintarCiudad(); }
+});
+
+// ---------------------------------------------------------------- inicio
+pintarCiudad();
+cargarCiudad();

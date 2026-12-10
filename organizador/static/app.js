@@ -444,8 +444,8 @@ async function marcarEvento(e) {
   e.hecho = !e.hecho;
   pintarAgenda(); pintarProgreso();
   try {
-    await api("/api/agenda/marcar", { id: e.id, hecho: e.hecho });
-    if (e.hecho) toast("Cumplido: " + e.titulo);
+    const r = await api("/api/agenda/marcar", { id: e.id, hecho: e.hecho, titulo: e.titulo });
+    if (e.hecho) { toast("Cumplido: " + e.titulo); if (window.premioCiudad) premioCiudad(r.premio); }
   } catch (err) {
     e.hecho = !e.hecho;
     pintarAgenda(); pintarProgreso();
@@ -486,7 +486,8 @@ function pintarTareas() {
 async function completar(t, el) {
   el.classList.add("hecha");
   try {
-    await api("/api/tareas/completar", { id: t.id, lista_id: t.lista_id });
+    const r = await api("/api/tareas/completar", { id: t.id, lista_id: t.lista_id, titulo: t.titulo });
+    if (window.premioCiudad) premioCiudad(r.premio);
     datos.tareas = datos.tareas.filter((x) => x.id !== t.id);
     datos.completadas.push(t.titulo);
     setTimeout(() => { pintarTareas(); pintarProgreso(); }, 320);
@@ -595,6 +596,7 @@ function tick() {
     if (pomo.tipo === "enfoque") {
       guardar("pomodoros-" + hoyClave(), leer("pomodoros-" + hoyClave(), 0) + 1);
       toast("🍅 ¡Pomodoro terminado! Toma una pausa.");
+      api("/api/juego/enfoque", {}).then((r) => { if (window.premioCiudad) premioCiudad(r.premio); }).catch(() => {});
       if ("Notification" in window && Notification.permission === "granted") new Notification("Pomodoro terminado. Toma una pausa.");
     } else {
       toast("⏰ Pausa terminada, ¡a seguir!");
@@ -1099,7 +1101,7 @@ async function clickBloque(e) {
   if (!b) return;
   if (e.target.closest(".check")) {
     b.hecho = !b.hecho; pintarEstudios();
-    try { estudio = await api(`/api/estudio/bloques/${encodeURIComponent(id)}`, { hecho: b.hecho }); guardar("estudio", estudio); if (b.hecho) toast("¡Bloque completado! Sigue así"); }
+    try { estudio = await api(`/api/estudio/bloques/${encodeURIComponent(id)}`, { hecho: b.hecho }); guardar("estudio", estudio); if (b.hecho) { toast("¡Bloque completado! Sigue así"); if (window.premioCiudad) premioCiudad(estudio.premio); } }
     catch (err) { b.hecho = !b.hecho; toast(err.message); }
     pintarEstudios();
   } else if (e.target.closest(".borrar-bq")) {
@@ -1213,6 +1215,7 @@ $("#cur-lista").addEventListener("click", async (e) => {
     estudio = await api("/api/estudio/sesion", { materia: card.dataset.id, minutos: min });
     guardar("estudio", estudio);
     toast(`Registré ${duracion(min)}. ¡Bien ahí!`);
+    if (window.premioCiudad) premioCiudad(estudio.premio);
   } catch (err) { toast(err.message); }
   btn.disabled = false;
   pintarEstudios();
@@ -1245,13 +1248,14 @@ function irA(vista) {
   guardar("vista", vista);
   window.scrollTo({ top: 0 });
   if (vista === "estudio" || vista === "cursos") { pintarEstudios(); cargarEstudio(); }
+  if (vista === "ciudad" && window.cargarCiudad) cargarCiudad();
 }
 ["#tabs", "#nav"].forEach((sel) => $(sel).addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (b) irA(b.dataset.vista);
 }));
 
-$$(".js-recargar").forEach((b) => b.onclick = () => { toast("Actualizando…"); cargar(true); if (["estudio", "cursos"].includes(leer("vista", "hoy"))) cargarEstudio(); });
+$$(".js-recargar").forEach((b) => b.onclick = () => { toast("Actualizando…"); cargar(true); if (["estudio", "cursos"].includes(leer("vista", "hoy"))) cargarEstudio(); if (leer("vista", "hoy") === "ciudad" && window.cargarCiudad) cargarCiudad(); });
 
 // ---------------------------------------------------------------- inicio
 
