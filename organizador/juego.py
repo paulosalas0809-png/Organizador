@@ -1031,6 +1031,22 @@ class Juego:
     def ajustes(self, d: dict) -> dict:
         def fn(datos):
             a = datos["ajustes"]
+            if d.get("monedas_prueba") is not None:
+                try:
+                    n = int(d["monedas_prueba"])
+                except (TypeError, ValueError):
+                    raise ErrorJuego("La cantidad de monedas debe ser un número.")
+                if n > 0:
+                    n = min(n, 5000)
+                    datos["monedas"] += n
+                    a["prueba"] = a.get("prueba", 0) + n
+                    msg = f"Modo prueba: +{n} monedas. Tienes {datos['monedas']}."
+                else:
+                    n = min(a.get("prueba", 0), datos["monedas"])
+                    datos["monedas"] -= n
+                    a["prueba"] = 0
+                    msg = f"Quité {n} monedas de prueba. Tienes {datos['monedas']}."
+                return {"mensaje": msg, "xp": 0, "monedas": 0, "logros": []}
             if d.get("mascota") is not None:
                 nombre = " ".join(str(d["mascota"]).split())[:20]
                 if not nombre:
@@ -1169,7 +1185,7 @@ class Juego:
             "aprende": {"pildora": aprende.pildora(hoy), "pildora_leida": bool(dia_aprende.get("pildora")),
                         "preguntas": preguntas, "quiz": dia_aprende.get("quiz")},
             "actividad": actividad, "historial": datos["historial"][-15:][::-1],
-            "mascota": self._mascota(datos, vh, hoy, ahora.hour), "mascota_nombre": datos["ajustes"].get("mascota", "Ori"),
+            "mascota": self._mascota(datos, vh, hoy, ahora.hour), "mascota_nombre": datos["ajustes"].get("mascota", "Ori"), "monedas_prueba": datos["ajustes"].get("prueba", 0),
             "mascota_etapa": self._etapa(nivel),
             "efectividad": {"7": self._efectividad(datos, hoy, 7), "30": self._efectividad(datos, hoy, 30)},
             "tema": tema, "adviento": adviento, "ideas": ideas, "estatuas": datos["estatuas"][::-1],

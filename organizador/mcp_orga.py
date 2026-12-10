@@ -809,6 +809,11 @@ def nombrar_companero(a: dict) -> str:
     return _juego_llamar(lambda: w.juego.ajustes({"mascota": a.get("nombre")}))["mensaje"]
 
 
+def monedas_prueba(a: dict) -> str:
+    w = _w()
+    return _juego_llamar(lambda: w.juego.ajustes({"monedas_prueba": a.get("cantidad", 100)}))["mensaje"]
+
+
 def ver_coleccion(_: dict) -> str:
     w = _w()
     e = w.juego.estado(w.ahora())
@@ -1076,6 +1081,8 @@ HERRAMIENTAS.update({
 HERRAMIENTAS.update({
     "ver_logros": (ver_logros, "Logros de Mi Ciudad (desbloqueados y avance), mejor racha y lo último que ganó.", {}, [], SOLO_LECTURA),
     "ver_tienda": (ver_tienda, "Monedas, artículos de la tienda (escudo de racha y adornos de la ciudad) y recompensas personales.", {}, [], SOLO_LECTURA),
+    "monedas_prueba": (monedas_prueba, "Modo prueba: da monedas gratis al usuario para probar la tienda (cantidad 1-5000), o quita las de prueba con cantidad 0. Úsalo solo si el usuario lo pide.",
+                       {"cantidad": _p("integer", "Monedas a dar; 0 quita las de prueba")}, [], ESCRITURA),
     "comprar_en_tienda": (comprar_en_tienda, "Compra un artículo (id de ver_tienda: escudo, arbol, flores, farol, banca, fuente, estatua) o canjea una recompensa personal por su nombre. Confirma antes con el usuario.",
                           {"articulo": _p("string", "id del artículo o nombre de la recompensa")}, ["articulo"], ESCRITURA),
     "ver_aprende_hoy": (ver_aprende_hoy, "La píldora del día y las 5 preguntas del cuestionario diario (para hacérselas al usuario).", {}, [], SOLO_LECTURA),
@@ -1131,7 +1138,7 @@ HERRAMIENTAS.update({
                              {"fecha": _FECHA_R}, [], ESCRITURA),
 })
 # Solo en el conector de Mi Ciudad (el de Orga conserva las acciones básicas de hábitos)
-SOLO_CIUDAD = {"ver_logros", "ver_tienda", "comprar_en_tienda", "ver_aprende_hoy", "marcar_pildora_leida", "responder_cuestionario",
+SOLO_CIUDAD = {"monedas_prueba", "ver_logros", "ver_tienda", "comprar_en_tienda", "ver_aprende_hoy", "marcar_pildora_leida", "responder_cuestionario",
                "ciudad_ayuda", "ciudad_accion", "avisar_descanso", "escribir_diario", "ver_diario", "abrir_adviento", "ideas_habitos",
                "nombrar_companero", "ver_coleccion", "registrar_cantidad", "anotar_recaida", "ver_rutina", "crear_rutina",
                "guardar_rutina", "marcar_bloque_rutina", "quitar_bloque_rutina", "rutina_en_calendario"}

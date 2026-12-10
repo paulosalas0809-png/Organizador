@@ -834,6 +834,8 @@ function vistaTienda() {
       <input type="number" name="costo" min="5" max="5000" value="100" aria-label="Costo en monedas">
       <button class="btn" type="submit">${ico("mas")}Agregar</button>
     </form>
+    <div class="card cd-prueba"><div><strong>🧪 Modo prueba</strong><small>Monedas gratis para probar la tienda y personalizar tu ciudad.${juego.monedas_prueba ? ` Llevas ${juego.monedas_prueba} de prueba.` : ""}</small></div>
+      <div class="cd-prueba-acc"><button class="btn chico sec" data-acc="prueba" data-id="100">+100 🪙</button><button class="btn chico sec" data-acc="prueba" data-id="500">+500 🪙</button>${juego.monedas_prueba ? `<button class="btn chico sec" data-acc="prueba" data-id="0">Quitar las de prueba</button>` : ""}</div></div>
     ${canjes ? `<div class="card"><div class="card-head"><h2>Canjes recientes</h2></div><ul class="cd-hist">${canjes}</ul></div>` : ""}`;
 }
 
@@ -915,6 +917,9 @@ $("#cd-cuerpo").addEventListener("click", async (e) => {
   } else if (acc === "borrar-m") {
     if (confirm("¿Borrar esta misión?")) await accionJuego(`/api/juego/misiones/${encodeURIComponent(id)}`, undefined, "DELETE");
     else b.disabled = false;
+  } else if (acc === "prueba") {
+    const r = await accionJuego("/api/juego/ajustes", { monedas_prueba: Number(id) });
+    if (r && r.mensaje) toast(r.mensaje);
   } else if (acc === "comprar" || acc === "canjear") {
     const r = await accionJuego("/api/juego/comprar", { item: id });
     if (r && r.mensaje) fiesta(acc === "canjear" ? "🎁 ¡A disfrutarlo!" : "🛍️ Compra hecha", r.mensaje);

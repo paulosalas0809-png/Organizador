@@ -448,3 +448,8 @@ label.cd-op:has(input:checked) { border-color: var(--brand); background: var(--b
   .cd-r-hero { flex-direction: column; }
   .mc-tabs button { font-size: 9.5px; }
 }
+
+.cd-prueba { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.cd-prueba strong { display: block; }
+.cd-prueba small { color: var(--muted); }
+.cd-prueba-acc { display: flex; gap: 8px; flex-wrap: wrap; }
