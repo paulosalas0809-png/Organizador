@@ -814,6 +814,31 @@ def monedas_prueba(a: dict) -> str:
     return _juego_llamar(lambda: w.juego.ajustes({"monedas_prueba": a.get("cantidad", 100)}))["mensaje"]
 
 
+def personalizar_ciudad(a: dict) -> str:
+    w = _w()
+    j = w.juego
+    if a.get("ver"):
+        e = j.estado(w.ahora())["personal"]
+        suelos = ", ".join(f"{k} ({v['nombre']}, {'desbloqueado' if k == 'pasto' or k in e['suelos'] else str(v['costo']) + ' monedas'})"
+                           for k, v in e["catalogo_suelos"].items())
+        return (f"Nombre: {e['nombre'] or '(sin nombre)'}. Suelo actual: {e['suelo']}. Suelos: {suelos}. "
+                f"Techos personalizados: {e['techos'] or 'ninguno'}. Para mover objetos el usuario usa «🎨 Personalizar mi ciudad» en la app.")
+    if a.get("desbloquear_suelo"):
+        return _juego_llamar(lambda: j.comprar("suelo-" + str(a["desbloquear_suelo"]), w.ahora().date()))["mensaje"]
+    c = {}
+    if a.get("suelo"):
+        c["suelo"] = a["suelo"]
+    if a.get("nombre") is not None:
+        c["nombre"] = a["nombre"]
+    if a.get("techos"):
+        actual = dict(j.estado(w.ahora())["personal"]["techos"])
+        actual.update(a["techos"])
+        c["techos"] = actual
+    if not c:
+        return "Dime qué cambiar: suelo, nombre o color de techos (o ver=true)."
+    return _juego_llamar(lambda: j.ajustes({"ciudad": c}))["mensaje"]
+
+
 def ver_coleccion(_: dict) -> str:
     w = _w()
     e = w.juego.estado(w.ahora())
@@ -1081,6 +1106,10 @@ HERRAMIENTAS.update({
 HERRAMIENTAS.update({
     "ver_logros": (ver_logros, "Logros de Mi Ciudad (desbloqueados y avance), mejor racha y lo último que ganó.", {}, [], SOLO_LECTURA),
     "ver_tienda": (ver_tienda, "Monedas, artículos de la tienda (escudo de racha y adornos de la ciudad) y recompensas personales.", {}, [], SOLO_LECTURA),
+    "personalizar_ciudad": (personalizar_ciudad, "Personaliza la ciudad: ver=true muestra el diseño y suelos; suelo (pasto, primavera, arena, otono, nieve, magia: debe estar desbloqueado); desbloquear_suelo (compra un suelo con monedas, confirma antes); nombre de la ciudad; techos {categoria: '#rrggbb'} (categorías: disciplina, aprendizaje, finanzas, fisico, social, bienestar). Mover objetos se hace en la app con «🎨 Personalizar mi ciudad».",
+                            {"ver": _p("boolean", "Solo mostrar el diseño actual"), "suelo": _p("string", "Suelo a usar"),
+                             "desbloquear_suelo": _p("string", "Suelo a comprar"), "nombre": _p("string", "Nombre de la ciudad, máx. 24"),
+                             "techos": {"type": "object", "description": "Colores de techo por categoría, en #rrggbb", "additionalProperties": {"type": "string"}}}, [], ESCRITURA),
     "monedas_prueba": (monedas_prueba, "Modo prueba: da monedas gratis al usuario para probar la tienda (cantidad 1-5000), o quita las de prueba con cantidad 0. Úsalo solo si el usuario lo pide.",
                        {"cantidad": _p("integer", "Monedas a dar; 0 quita las de prueba")}, [], ESCRITURA),
     "comprar_en_tienda": (comprar_en_tienda, "Compra un artículo (id de ver_tienda: escudo, arbol, flores, farol, banca, fuente, estatua) o canjea una recompensa personal por su nombre. Confirma antes con el usuario.",
@@ -1138,7 +1167,7 @@ HERRAMIENTAS.update({
                              {"fecha": _FECHA_R}, [], ESCRITURA),
 })
 # Solo en el conector de Mi Ciudad (el de Orga conserva las acciones básicas de hábitos)
-SOLO_CIUDAD = {"monedas_prueba", "ver_logros", "ver_tienda", "comprar_en_tienda", "ver_aprende_hoy", "marcar_pildora_leida", "responder_cuestionario",
+SOLO_CIUDAD = {"personalizar_ciudad", "monedas_prueba", "ver_logros", "ver_tienda", "comprar_en_tienda", "ver_aprende_hoy", "marcar_pildora_leida", "responder_cuestionario",
                "ciudad_ayuda", "ciudad_accion", "avisar_descanso", "escribir_diario", "ver_diario", "abrir_adviento", "ideas_habitos",
                "nombrar_companero", "ver_coleccion", "registrar_cantidad", "anotar_recaida", "ver_rutina", "crear_rutina",
                "guardar_rutina", "marcar_bloque_rutina", "quitar_bloque_rutina", "rutina_en_calendario"}

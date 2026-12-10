@@ -14,6 +14,7 @@ let cdRutina = null;                       // vista de la rutina que vino del se
 let cdRutinaDia = leer("cd-rutina-dia", "hoy");
 let cdEf = leer("cd-ef", "30");
 let cdCargandoRutina = false;
+let cdDiseno = null;   // copia de trabajo mientras editas tu ciudad
 
 const CD_LETRAS = ["L", "M", "M", "J", "V", "S", "D"];
 const CD_DIAS = ["lun", "mar", "mie", "jue", "vie", "sab", "dom"];
@@ -183,13 +184,86 @@ function arbol(x, y, escala = 1) {
     `<circle cx="${bx}" cy="${by - 16 * escala}" r="${r}" fill="#2f9e5b"/><circle cx="${bx - 3 * escala}" cy="${by - 19 * escala}" r="${r * 0.6}" fill="#43b96e"/></g>`;
 }
 
+// ---- personalización: colores, suelos y objetos movibles
+const personal = () => cdDiseno || (juego && juego.personal) || { lugares: {}, suelo: "pasto", techos: {}, nombre: "" };
+function oscurecer(hex, f = 0.78) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f).toString(16).padStart(2, "0"));
+  return "#" + c.join("");
+}
+function estiloCat(cat) {
+  const t = (personal().techos || {})[cat];
+  return t ? { ...ESTILO[cat], techo: [t, oscurecer(t)] } : ESTILO[cat];
+}
+const COLORES_TECHO = ["#e0453a", "#f97316", "#eab308", "#22c55e", "#0f766e", "#0ea5e9", "#3b6ea8", "#8b5cf6", "#ec4899", "#475569", "#78350f", "#111827"];
+const SUELO_COL = {
+  pasto: { dia: "#8fd19e", noche: "#3f7d5a", lote: "#7fc98f" },
+  primavera: { dia: "#bde8a6", noche: "#4c7a45", lote: "#a9dd90", puntos: ["#f9a8d4", "#fde68a", "#ffffff"] },
+  arena: { dia: "#f1dca6", noche: "#8a7a4f", lote: "#e6cc8c", borde: "#7dd3fc" },
+  otono: { dia: "#e3b574", noche: "#7a5530", lote: "#d9a25c", puntos: ["#c2410c", "#b45309", "#facc15"] },
+  nieve: { dia: "#eef4fb", noche: "#8aa0b8", lote: "#dde8f4", puntos: ["#ffffff"] },
+  magia: { dia: "#c4b5fd", noche: "#4c3d8a", lote: "#b4a3f7", puntos: ["#fef08a", "#f0abfc", "#ffffff"] },
+};
+const suelo = () => SUELO_COL[personal().suelo] || SUELO_COL.pasto;
+const DEF_LUGAR = {
+  arbol: [[0.5, 0.5], [3.5, 0.6], [0.6, 3.5], [8.5, 0.6], [5.6, 8.5], [8.5, 5.6], [0.6, 8.4], [3.5, 5.6], [2.5, 3.5], [6.5, 3.5]],
+  flores: [[3.0, 0.4], [0.4, 3.0], [5.3, 2.5], [2.5, 5.3], [6.5, 5.4], [5.4, 6.5]],
+  farol: [[3.85, 1.0], [5.15, 7.8], [1.0, 5.15], [7.8, 3.85], [3.85, 7.8], [7.8, 5.15]],
+  banca: [[3.35, 4.6], [5.65, 4.4], [4.4, 3.35], [4.6, 5.65]],
+  fuente: [[5.65, 5.65]], estatua: [[3.3, 3.3]], pino: [[3.3, 5.7]], chocolatada: [[5.7, 3.3]], nacimiento: [[2.55, 3.5]],
+  palmera: [[8.5, 1.5], [1.5, 8.5], [0.5, 4.5], [8.5, 4.5], [4.5, 0.5], [4.5, 8.5]],
+  arbusto: [[2.5, 0.5], [0.5, 2.5], [6.5, 1.5], [1.5, 6.5], [8.5, 7.5], [7.5, 8.5], [2.5, 4.5], [6.5, 4.5], [4.5, 2.5], [4.5, 6.5]],
+  kiosko: [[7.5, 0.5], [0.5, 7.5]],
+};
+const ICONO_OBJ = { arbol: "🌳", flores: "🌷", farol: "🏮", banca: "🪑", fuente: "⛲", estatua: "🗿", pino: "🎄", chocolatada: "☕", nacimiento: "🌟", palmera: "🌴", arbusto: "🌿", kiosko: "🏪" };
+const NOMBRE_OBJ = { arbol: "Árbol", flores: "Flores", farol: "Farol", banca: "Banca", fuente: "Fuente", estatua: "Estatua", pino: "Pino navideño", chocolatada: "Chocolatada", nacimiento: "Nacimiento", palmera: "Palmera", arbusto: "Arbusto", kiosko: "Kiosko" };
+function cuantos(item) {
+  const d = (juego.decor || {})[item] || 0;
+  return item === "arbol" ? Math.min(DEF_LUGAR.arbol.length, d + ((juego.personal || {}).arboles_gratis ?? 2)) : d;
+}
+function posiciones(item) {
+  const guard = (personal().lugares || {})[item] || [];
+  const def = DEF_LUGAR[item] || [];
+  const out = [];
+  for (let i = 0; i < cuantos(item); i++) out.push(i < guard.length ? guard[i] : (def[i] || def[def.length - 1] || [4.5, 4.5]));
+  return out;
+}
+const DIBUJO = {
+  arbol: (x, y) => arbol(x, y),
+  flores: (x, y) => { const [px, py] = iso(x, y); return `<ellipse cx="${px}" cy="${py}" rx="7" ry="3.5" fill="#8b5e34"/><circle cx="${px - 3}" cy="${py - 3}" r="2.6" fill="#f472b6"/><circle cx="${px + 2}" cy="${py - 4}" r="2.6" fill="#facc15"/><circle cx="${px + 4}" cy="${py - 1}" r="2.4" fill="#fb7185"/>`; },
+  farol: (x, y, noche) => { const [px, py] = iso(x, y); return (noche ? `<circle cx="${px}" cy="${py - 20}" r="11" fill="#fde68a" opacity=".35"/>` : "") +
+    `<rect x="${px - 1}" y="${py - 20}" width="2" height="20" fill="#334155"/><circle cx="${px}" cy="${py - 21}" r="3" fill="${noche ? "#fde68a" : "#e2e8f0"}" stroke="#334155"/>`; },
+  banca: (x, y) => prisma(x - 0.25, y - 0.08, 0.5, 0.16, 4, 0, { izq: "#a16207", der: "#854d0e", top: "#ca8a04" }),
+  fuente: (x, y) => { const [px, py] = iso(x, y); return `<ellipse cx="${px}" cy="${py}" rx="17" ry="8.5" fill="#cbd5e1" stroke="#94a3b8"/><ellipse cx="${px}" cy="${py - 1}" rx="13" ry="6" fill="#60a5fa"/>` +
+    `<rect x="${px - 2}" y="${py - 12}" width="4" height="11" fill="#cbd5e1"/><path d="M${px} ${py - 12}q-6 -5 -8 3M${px} ${py - 12}q6 -5 8 3" stroke="#93c5fd" stroke-width="2" fill="none"/>`; },
+  estatua: (x, y) => prisma(x - 0.2, y - 0.2, 0.4, 0.4, 8, 0, { izq: "#cbd5e1", der: "#94a3b8", top: "#e2e8f0" }) +
+    `<text x="${iso(x, y)[0]}" y="${iso(x, y)[1] - 9}" text-anchor="middle" font-size="16">🗿</text>`,
+  pino: (x, y, noche) => pino(x, y, noche),
+  chocolatada: (x, y) => prisma(x - 0.3, y - 0.2, 0.6, 0.4, 9, 0, { izq: "#92400e", der: "#78350f", top: "#b45309" }) +
+    toldo(x - 0.3, y - 0.2, 0.6, 0.4, 16, "#dc2626", "#fff") + `<text x="${iso(x, y)[0]}" y="${iso(x, y)[1] - 14}" text-anchor="middle" font-size="11">☕</text>`,
+  nacimiento: (x, y) => prisma(x - 0.3, y - 0.25, 0.6, 0.5, 9, 0, { izq: "#a16207", der: "#854d0e", top: "#ca8a04" }) +
+    piramide(x - 0.3, y - 0.25, 0.6, 0.5, 9, 8, ["#78350f", "#5b2a0c"]) + `<text x="${iso(x, y)[0]}" y="${iso(x, y)[1] - 20}" text-anchor="middle" font-size="10">🌟</text>`,
+  palmera: (x, y) => { const [px, py] = iso(x, y); return `<ellipse cx="${px}" cy="${py}" rx="7" ry="3" fill="rgba(0,0,0,.12)"/><path d="M${px} ${py}q2 -12 -1 -24" stroke="#92400e" stroke-width="3" fill="none" stroke-linecap="round"/>` +
+    [[-13, -2], [13, -2], [-9, 5], [9, 5], [0, -9]].map(([dx, dy]) => `<path d="M${px - 1} ${py - 24}q${dx / 2} ${dy - 6} ${dx} ${dy + 4}" stroke="#16a34a" stroke-width="4" fill="none" stroke-linecap="round"/>`).join("") +
+    `<circle cx="${px - 2}" cy="${py - 22}" r="1.8" fill="#78350f"/><circle cx="${px + 1}" cy="${py - 21}" r="1.8" fill="#78350f"/>`; },
+  arbusto: (x, y) => { const [px, py] = iso(x, y); return `<ellipse cx="${px}" cy="${py}" rx="8" ry="3" fill="rgba(0,0,0,.12)"/><circle cx="${px - 4}" cy="${py - 4}" r="5" fill="#2f9e5b"/><circle cx="${px + 4}" cy="${py - 4}" r="5" fill="#25844b"/><circle cx="${px}" cy="${py - 8}" r="5.5" fill="#43b96e"/>`; },
+  kiosko: (x, y) => prisma(x - 0.35, y - 0.3, 0.7, 0.6, 11, 0, { izq: "#fde68a", der: "#facc15", top: "#fef3c7" }) +
+    toldo(x - 0.35, y - 0.3, 0.7, 0.6, 18, "#0ea5e9", "#fff") + `<text x="${iso(x, y)[0]}" y="${iso(x, y)[1] - 22}" text-anchor="middle" font-size="10">🏪</text>`,
+};
+// cuadros donde se puede poner un objeto (no encima de edificios ni del ayuntamiento)
+function celdaLibre(i, j) {
+  if (i === 4 && j === 4) return false;
+  for (const L of Object.values(LOTES)) if (i >= L.x && i < L.x + L.w && j >= L.y && j < L.y + L.d) return false;
+  return true;
+}
+
 function dibujarEdificio(cat, nivel, noche) {
-  const L = LOTES[cat], e = ESTILO[cat];
+  const L = LOTES[cat], e = estiloCat(cat);
   const luz = noche ? "#fde68a" : "#9cc3e6";
   const [cx, cy] = iso(L.x + L.w / 2, L.y + L.d / 2);
   let s = `<g class="cd-lote${cdEdif === cat ? " sel" : ""}" data-cat="${cat}" role="button" tabindex="0" aria-label="${esc(juego.categorias[cat].edificio)}">`;
   // terreno
-  s += `<polygon points="${P(iso(L.x, L.y), iso(L.x + L.w, L.y), iso(L.x + L.w, L.y + L.d), iso(L.x, L.y + L.d))}" fill="${nivel ? "#7fc98f" : "#c9a97b"}" stroke="rgba(0,0,0,.08)"/>`;
+  s += `<polygon points="${P(iso(L.x, L.y), iso(L.x + L.w, L.y), iso(L.x + L.w, L.y + L.d), iso(L.x, L.y + L.d))}" fill="${nivel ? suelo().lote : "#c9a97b"}" stroke="rgba(0,0,0,.08)"/>`;
   if (!nivel) {
     for (const [u, v] of [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]) {
       const [px, py] = iso(L.x + u * L.w, L.y + v * L.d);
@@ -314,7 +388,13 @@ function svgCiudad() {
   // isla
   s += `<polygon points="${P(iso(0, 9), iso(9, 9), iso(9, 9, -12), iso(0, 9, -12))}" fill="#8a6a44"/>` +
     `<polygon points="${P(iso(9, 0), iso(9, 9), iso(9, 9, -12), iso(9, 0, -12))}" fill="#6f5436"/>` +
-    `<polygon points="${P(iso(0, 0), iso(9, 0), iso(9, 9), iso(0, 9))}" fill="${noche ? "#3f7d5a" : "#8fd19e"}"/>`;
+    `<polygon points="${P(iso(0, 0), iso(9, 0), iso(9, 9), iso(0, 9))}" fill="${noche ? suelo().noche : suelo().dia}"/>`;
+  const sc = suelo();
+  if (sc.borde) s += `<polygon points="${P(iso(0, 9), iso(9, 9), iso(9, 8.6), iso(0, 8.6))}" fill="${sc.borde}" opacity=".8"/><polygon points="${P(iso(9, 0), iso(9, 9), iso(8.6, 9), iso(8.6, 0))}" fill="${sc.borde}" opacity=".8"/>`;
+  if (sc.puntos) for (let k = 0; k < 46; k++) {
+    const [px, py] = iso((k * 2.37) % 9, (k * 4.13) % 9);
+    s += `<circle cx="${px}" cy="${py}" r="${k % 3 ? 1.1 : 1.6}" fill="${sc.puntos[k % sc.puntos.length]}" opacity=".85"/>`;
+  }
   // calles
   s += `<polygon points="${P(iso(4, 0), iso(5, 0), iso(5, 9), iso(4, 9))}" fill="${noche ? "#4b5563" : "#9ca3af"}"/>` +
     `<polygon points="${P(iso(0, 4), iso(9, 4), iso(9, 5), iso(0, 5))}" fill="${noche ? "#4b5563" : "#9ca3af"}"/>` +
@@ -329,41 +409,20 @@ function svgCiudad() {
     objetos.push([L.x + L.y + L.w + L.d, dibujarEdificio(b.cat, b.nivel, noche)]);
   }
   objetos.push([3.7 + 3.7 + 1.6 + 1.6, dibujarAyuntamiento(juego.ayuntamiento ? juego.ayuntamiento.nivel : 1, noche)]);
-  const deco = juego.decor || {};
-  const arboles = Math.min(SLOTS.arbol.length, 2 + (deco.arbol || 0));
-  SLOTS.arbol.slice(0, arboles).forEach(([x, y]) => objetos.push([x + y, arbol(x, y)]));
-  SLOTS.flores.slice(0, deco.flores || 0).forEach(([x, y]) => {
-    const [px, py] = iso(x, y);
-    objetos.push([x + y, `<ellipse cx="${px}" cy="${py}" rx="7" ry="3.5" fill="#8b5e34"/><circle cx="${px - 3}" cy="${py - 3}" r="2.6" fill="#f472b6"/><circle cx="${px + 2}" cy="${py - 4}" r="2.6" fill="#facc15"/><circle cx="${px + 4}" cy="${py - 1}" r="2.4" fill="#fb7185"/>`]);
-  });
-  SLOTS.farol.slice(0, deco.farol || 0).forEach(([x, y]) => {
-    const [px, py] = iso(x, y);
-    objetos.push([x + y, (noche ? `<circle cx="${px}" cy="${py - 20}" r="11" fill="#fde68a" opacity=".35"/>` : "") +
-      `<rect x="${px - 1}" y="${py - 20}" width="2" height="20" fill="#334155"/><circle cx="${px}" cy="${py - 21}" r="3" fill="${noche ? "#fde68a" : "#e2e8f0"}" stroke="#334155"/>`]);
-  });
-  SLOTS.banca.slice(0, deco.banca || 0).forEach(([x, y]) => {
-    objetos.push([x + y, prisma(x - 0.25, y - 0.08, 0.5, 0.16, 4, 0, { izq: "#a16207", der: "#854d0e", top: "#ca8a04" })]);
-  });
-  if (deco.fuente) {
-    const [px, py] = iso(5.65, 5.65);
-    objetos.push([11.3, `<ellipse cx="${px}" cy="${py}" rx="17" ry="8.5" fill="#cbd5e1" stroke="#94a3b8"/><ellipse cx="${px}" cy="${py - 1}" rx="13" ry="6" fill="#60a5fa"/>` +
-      `<rect x="${px - 2}" y="${py - 12}" width="4" height="11" fill="#cbd5e1"/><path d="M${px} ${py - 12}q-6 -5 -8 3M${px} ${py - 12}q6 -5 8 3" stroke="#93c5fd" stroke-width="2" fill="none"/>`]);
+  const editando = !!cdDiseno, selObj = cdDiseno && cdDiseno.sel;
+  if (editando) {
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+      if (!celdaLibre(i, j)) continue;
+      s += `<polygon class="cd-celda${selObj ? " activa" : ""}" data-celda="${i + 0.5},${j + 0.5}" points="${P(iso(i + 0.06, j + 0.06), iso(i + 0.94, j + 0.06), iso(i + 0.94, j + 0.94), iso(i + 0.06, j + 0.94))}"/>`;
+    }
   }
-  if (deco.pino) objetos.push([3.3 + 5.7, pino(3.3, 5.7, noche)]);
-  if (deco.chocolatada) {
-    const x = 5.7, y = 3.3, [px, py] = iso(x, y);
-    objetos.push([x + y, prisma(x - 0.3, y - 0.2, 0.6, 0.4, 9, 0, { izq: "#92400e", der: "#78350f", top: "#b45309" }) +
-      toldo(x - 0.3, y - 0.2, 0.6, 0.4, 16, "#dc2626", "#fff") + `<text x="${px}" y="${py - 14}" text-anchor="middle" font-size="11">☕</text>`]);
-  }
-  if (deco.nacimiento) {
-    const x = 2.55, y = 3.5, [px, py] = iso(x, y);
-    objetos.push([x + y, prisma(x - 0.3, y - 0.25, 0.6, 0.5, 9, 0, { izq: "#a16207", der: "#854d0e", top: "#ca8a04" }) +
-      piramide(x - 0.3, y - 0.25, 0.6, 0.5, 9, 8, ["#78350f", "#5b2a0c"]) + `<text x="${px}" y="${py - 20}" text-anchor="middle" font-size="10">🌟</text>`]);
-  }
-  if (deco.estatua) {
-    const x = 3.3, y = 3.3;
-    objetos.push([x + y, prisma(x - 0.2, y - 0.2, 0.4, 0.4, 8, 0, { izq: "#cbd5e1", der: "#94a3b8", top: "#e2e8f0" }) +
-      `<text x="${iso(x, y)[0]}" y="${iso(x, y)[1] - 9}" text-anchor="middle" font-size="16">🗿</text>`]);
+  for (const item of Object.keys(DIBUJO)) {
+    posiciones(item).forEach((pos, k) => {
+      if (!pos) return;
+      const [x, y] = pos, dib = DIBUJO[item](x, y, noche);
+      const esSel = selObj && selObj.item === item && selObj.i === k;
+      objetos.push([x + y, editando ? `<g class="cd-obj${esSel ? " sel" : ""}" data-obj="${item}:${k}">${esSel ? `<ellipse cx="${iso(x, y)[0]}" cy="${iso(x, y)[1]}" rx="15" ry="7.5" fill="none" stroke="#facc15" stroke-width="2.5"/>` : ""}${dib}</g>` : dib]);
+    });
   }
   objetos.sort((a, b) => a[0] - b[0]).forEach(([, o]) => { s += o; });
   return s + "</svg>";
@@ -406,7 +465,12 @@ function vistaMapa() {
       <span class="cd-edif-txt"><strong>${esc(b.edificio)}</strong><small>${b.nivel ? "Nivel " + b.nivel : "En obra"} · ${esc(b.corto)}</small>
       <span class="cd-barra fina"><i style="width:${pct}%"></i></span></span></button>`;
   }).join("");
-  return `<div class="card cd-mapa${noche ? " noche" : ""}">${svgCiudad()}
+  if (cdDiseno) return `<div class="card cd-mapa cd-mapa-editor${noche ? " noche" : ""}">${svgCiudad()}</div>${panelEditor()}`;
+  const nombreC = (juego.personal || {}).nombre;
+  return `<div class="card cd-mapa${noche ? " noche" : ""}">
+      ${nombreC ? `<strong class="cd-ciudad-nombre">🏙️ ${esc(nombreC)}</strong>` : ""}<div class="cd-mapa-top"><span></span>
+        <button class="btn chico" data-acc="disenar">🎨 Personalizar<span class="cd-solo-pc"> mi ciudad</span></button></div>
+      ${svgCiudad()}
       <div class="cd-ori">${oriSvg()}<p><b class="cd-ori-nombre">${esc(juego.mascota_nombre || "Ori")} · ${esc((juego.mascota_etapa || {}).nombre || "")}</b>${esc(juego.mascota)}
         <button class="cd-ori-edit" data-acc="nombre-ori" title="Cambiar el nombre de tu compañero" aria-label="Cambiar el nombre de tu compañero">✏️</button></p></div>${detalle}</div>
     ${tarjetaTemaMini()}
@@ -414,6 +478,46 @@ function vistaMapa() {
     ${tarjetaAdviento()}
     <div class="cd-edificios">${edificios}</div>
     <p class="cd-nota">Cada hábito, misión, tarea completada o bloque de estudio da XP a su categoría y hace crecer su edificio. Con las monedas decoras la ciudad en la tienda.</p>`;
+}
+
+function panelEditor() {
+  const d = cdDiseno, sel = d.sel;
+  const chips = Object.keys(DIBUJO).filter((it) => cuantos(it) > 0).map((it) =>
+    posiciones(it).map((pos, k) => `<button class="cd-ed-obj${sel && sel.item === it && sel.i === k ? " on" : ""}${pos ? "" : " bodega"}" data-acc="ed-sel" data-id="${it}:${k}" title="${esc(NOMBRE_OBJ[it])}">${ICONO_OBJ[it]}<small>${k + 1}</small></button>`).join("")).join("");
+  let accSel = "";
+  if (sel) {
+    const pos = posiciones(sel.item)[sel.i];
+    accSel = `<div class="cd-ed-sel"><b>${ICONO_OBJ[sel.item]} ${esc(NOMBRE_OBJ[sel.item])} ${sel.i + 1}</b>
+      <span>${pos ? "Toca un cuadro libre del mapa para moverlo aquí." : "Está guardado en la bodega."}</span>
+      ${pos ? `<button class="btn chico sec" data-acc="ed-bodega">📦 Guardar en bodega</button>` : `<button class="btn chico" data-acc="ed-sacar">Sacar a la ciudad</button>`}</div>`;
+  }
+  const cat = (juego.personal || {}).catalogo_suelos || {}, tengo = (juego.personal || {}).suelos || ["pasto"];
+  const suelos = Object.entries(cat).map(([k, v]) => {
+    const libre = k === "pasto" || tengo.includes(k);
+    return libre ? `<button class="cd-ed-suelo${d.suelo === k ? " on" : ""}" data-acc="ed-suelo" data-id="${k}">${v.icono} ${esc(v.nombre)}</button>`
+      : `<button class="cd-ed-suelo bloq" data-acc="ed-comprar-suelo" data-id="${k}"${juego.monedas < v.costo ? " disabled" : ""}>🔒 ${v.icono} ${esc(v.nombre)} · ${v.costo} 🪙</button>`;
+  }).join("");
+  const techos = juego.edificios.map((b) => {
+    const actual = (d.techos || {})[b.cat];
+    return `<div class="cd-ed-techo"><span>${b.icono} ${esc(b.edificio)}</span><div class="cd-ed-colores">
+      <button class="cd-color orig${actual ? "" : " on"}" data-acc="ed-techo" data-cat="${b.cat}" data-id="" style="--c:${ESTILO[b.cat].techo[0]}" title="Color original" aria-label="Color original">↺</button>
+      ${COLORES_TECHO.map((c) => `<button class="cd-color${actual === c ? " on" : ""}" data-acc="ed-techo" data-cat="${b.cat}" data-id="${c}" style="--c:${c}" aria-label="Color ${c}"></button>`).join("")}</div></div>`;
+  }).join("");
+  return `<div class="card cd-editor">
+    <div class="card-head"><h2>🎨 Diseña tu ciudad</h2></div>
+    <p class="cd-ed-ayuda">1) Toca un objeto (en el mapa o aquí abajo). 2) Toca un cuadro libre del mapa para moverlo. Los que no quieras ver, guárdalos en la bodega.</p>
+    <h3>Tus objetos</h3>
+    <div class="cd-ed-objs">${chips || `<p class="vacio">Aún no tienes objetos. Cómpralos en la Tienda.</p>`}</div>
+    ${accSel}
+    <h3>Suelo</h3><div class="cd-ed-suelos">${suelos}</div>
+    <h3>Color de los techos</h3>${techos}
+    <h3>Nombre de tu ciudad</h3>
+    <input class="cd-ed-nombre" type="text" maxlength="24" placeholder="Ej.: Ciudad Paulo" value="${esc(d.nombre || "")}" aria-label="Nombre de tu ciudad">
+    <div class="cd-ed-botones">
+      <button class="btn" data-acc="ed-guardar">💾 Guardar mi diseño</button>
+      <button class="btn sec" data-acc="ed-cancelar">Cancelar</button>
+      <button class="btn chico sec cd-ed-reset" data-acc="ed-reset">Volver al diseño original</button>
+    </div></div>`;
 }
 
 function tarjetaTemaMini() {
@@ -825,7 +929,7 @@ function vistaTienda() {
       <button class="icon-btn cd-x" data-acc="borrar-r" data-id="${r.id}" title="Quitar" aria-label="Quitar recompensa">${ico("x")}</button></div>`).join("");
   const canjes = juego.canjes.map((c) => `<li><span>${esc(c.nombre)}</span><b>${esc(fechaCorta(c.fecha))} · −${c.costo} 🪙</b></li>`).join("");
   return `<div class="card cd-saldo"><span>🪙</span><div><b>${juego.monedas}</b><small>monedas para gastar</small></div></div>
-    <h2 class="cd-h2">Para tu ciudad</h2>
+    <h2 class="cd-h2">Para tu ciudad <small>luego acomódalos en «🎨 Personalizar mi ciudad»</small></h2>
     <div class="cd-items">${items}</div>
     <h2 class="cd-h2">Tus recompensas <small>date un gusto cuando lo ganes</small></h2>
     <div class="cd-recs">${propias || `<p class="vacio">Agrega premios reales: «Ver un capítulo», «Pedir pizza», «Una tarde libre».</p>`}</div>
@@ -878,7 +982,35 @@ if ($("#mc-recargar")) $("#mc-recargar").onclick = () => { toast("Actualizando�
 // al volver a la app (por ejemplo, al día siguiente) se actualiza sola
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { cargarCiudad(); if (cdTab === "rutina") cargarRutina(); } });
 
+function lugaresCompletos() {
+  const out = {};
+  for (const it of Object.keys(DIBUJO)) if (cuantos(it) > 0) out[it] = posiciones(it);
+  return out;
+}
+function moverSel(x, y) {
+  const sel = cdDiseno.sel;
+  if (!sel) return;
+  const lug = cdDiseno.lugares;
+  // si otro objeto ya está en ese cuadro, intercambian lugar
+  const antes = posiciones(sel.item)[sel.i];
+  for (const [it, lista] of Object.entries(lug)) lista.forEach((p, k) => {
+    if (p && Math.abs(p[0] - x) < 0.45 && Math.abs(p[1] - y) < 0.45 && !(it === sel.item && k === sel.i)) lista[k] = antes;
+  });
+  lug[sel.item][sel.i] = [x, y];
+}
+
 $("#cd-cuerpo").addEventListener("click", async (e) => {
+  if (cdDiseno) {
+    const obj = e.target.closest("[data-obj]");
+    if (obj) { const [it, k] = obj.dataset.obj.split(":"); cdDiseno.sel = { item: it, i: +k }; pintarCiudad(); return; }
+    const celda = e.target.closest("[data-celda]");
+    if (celda) {
+      if (!cdDiseno.sel) { toast("Primero toca un objeto"); return; }
+      const [x, y] = celda.dataset.celda.split(",").map(Number);
+      moverSel(x, y); pintarCiudad(); return;
+    }
+    if (e.target.closest(".cd-lote")) return;
+  }
   const lote = e.target.closest(".cd-lote");
   if (lote) { cdEdif = cdEdif === lote.dataset.cat ? null : lote.dataset.cat; pintarCiudad(); return; }
   const b = e.target.closest("[data-acc]");
@@ -886,6 +1018,53 @@ $("#cd-cuerpo").addEventListener("click", async (e) => {
   const id = b.dataset.id, acc = b.dataset.acc;
   const h = id && juego.habitos.find((x) => x.id === id);
   const ruta = (x) => `/api/juego/habitos/${encodeURIComponent(x)}`;
+  if (acc === "disenar") {
+    const p0 = juego.personal || {};
+    cdDiseno = { suelo: p0.suelo || "pasto", techos: { ...(p0.techos || {}) }, nombre: p0.nombre || "", lugares: {}, sel: null };
+    cdDiseno.lugares = JSON.parse(JSON.stringify(lugaresCompletos()));
+    pintarCiudad(); window.scrollTo({ top: 0 }); return;
+  }
+  if (cdDiseno && acc && acc.startsWith("ed-")) {
+    const nombreIn = $(".cd-ed-nombre"); if (nombreIn) cdDiseno.nombre = nombreIn.value;
+    if (acc === "ed-sel") {
+      const [it, k] = id.split(":"); cdDiseno.sel = { item: it, i: +k }; pintarCiudad();
+      const m = $(".cd-mapa-editor"); if (m && posiciones(it)[+k]) m.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (acc === "ed-bodega" && cdDiseno.sel) { cdDiseno.lugares[cdDiseno.sel.item][cdDiseno.sel.i] = null; pintarCiudad(); return; }
+    if (acc === "ed-sacar" && cdDiseno.sel) {
+      const ocup = Object.values(cdDiseno.lugares).flat().filter(Boolean);
+      let lugar = null;
+      for (let i = 0; i < 9 && !lugar; i++) for (let j = 0; j < 9 && !lugar; j++)
+        if (celdaLibre(i, j) && !ocup.some((p) => Math.abs(p[0] - i - 0.5) < 0.45 && Math.abs(p[1] - j - 0.5) < 0.45)) lugar = [i + 0.5, j + 0.5];
+      cdDiseno.lugares[cdDiseno.sel.item][cdDiseno.sel.i] = lugar || [4.5, 2.5];
+      pintarCiudad(); return;
+    }
+    if (acc === "ed-suelo") { cdDiseno.suelo = id; pintarCiudad(); return; }
+    if (acc === "ed-techo") { if (id) cdDiseno.techos[b.dataset.cat] = id; else delete cdDiseno.techos[b.dataset.cat]; pintarCiudad(); return; }
+    if (acc === "ed-comprar-suelo") {
+      const s0 = ((juego.personal || {}).catalogo_suelos || {})[id];
+      if (!s0 || !confirm(`¿Desbloquear el suelo «${s0.nombre}» por ${s0.costo} monedas?`)) return;
+      const r = await accionJuego("/api/juego/comprar", { item: "suelo-" + id });
+      if (r && r.mensaje) { cdDiseno.suelo = id; pintarCiudad(); toast(r.mensaje); }
+      return;
+    }
+    if (acc === "ed-cancelar") { cdDiseno = null; pintarCiudad(); window.scrollTo({ top: 0 }); return; }
+    if (acc === "ed-reset") {
+      if (!confirm("¿Volver al diseño original? No pierdes nada de lo que compraste.")) return;
+      cdDiseno = null;
+      const r = await accionJuego("/api/juego/ajustes", { ciudad: { restablecer: true } });
+      if (r && r.mensaje) toast(r.mensaje);
+      return;
+    }
+    if (acc === "ed-guardar") {
+      const d = cdDiseno;
+      cdDiseno = null;
+      const r = await accionJuego("/api/juego/ajustes", { ciudad: { lugares: d.lugares, suelo: d.suelo, techos: d.techos, nombre: d.nombre } });
+      if (r && r.mensaje) { window.scrollTo({ top: 0, behavior: "smooth" }); fiesta("🏙️ Tu ciudad, a tu gusto", r.mensaje); } else { cdDiseno = d; pintarCiudad(); }
+      return;
+    }
+  }
   if (acc === "edif") { cdEdif = cdEdif === b.dataset.cat ? null : b.dataset.cat; pintarCiudad(); return; }
   if (acc === "filtro-h") { cdFiltroH = b.dataset.f; guardar("cd-filtro-h", cdFiltroH); pintarCiudad(); return; }
   if (acc === "ir") { cdTab = b.dataset.t; guardar("cd-tab", cdTab); pintarCiudad(); window.scrollTo({ top: 0 }); return; }

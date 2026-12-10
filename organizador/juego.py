@@ -13,6 +13,7 @@ Ideas tomadas de la investigación sobre hábitos:
 from __future__ import annotations
 
 import json
+import re
 import random
 import threading
 import uuid
@@ -50,6 +51,21 @@ TIENDA = {
     "banca": {"nombre": "Banca", "costo": 30, "max": 4, "icono": "🪑", "desc": "Para descansar en la plaza."},
     "fuente": {"nombre": "Fuente", "costo": 120, "max": 1, "icono": "⛲", "desc": "El centro de la plaza."},
     "estatua": {"nombre": "Estatua", "costo": 200, "max": 1, "icono": "🗿", "desc": "Un monumento a tu constancia."},
+    "palmera": {"nombre": "Palmera", "costo": 30, "max": 6, "icono": "🌴", "desc": "Un toque de playa."},
+    "arbusto": {"nombre": "Arbusto", "costo": 10, "max": 10, "icono": "🌿", "desc": "Verde para cualquier rincón."},
+    "kiosko": {"nombre": "Kiosko", "costo": 80, "max": 2, "icono": "🏪", "desc": "Una tiendita para tu barrio."},
+}
+# Objetos que se pueden mover en el editor (los del adviento también)
+MOVIBLES = ("arbol", "flores", "farol", "banca", "fuente", "estatua", "palmera", "arbusto", "kiosko", "pino", "chocolatada", "nacimiento")
+ARBOLES_GRATIS = 2
+# Suelos para personalizar la ciudad: se desbloquean una vez con monedas
+SUELOS = {
+    "pasto": {"nombre": "Pasto", "costo": 0, "icono": "🌱"},
+    "primavera": {"nombre": "Primavera", "costo": 60, "icono": "🌸"},
+    "arena": {"nombre": "Playa", "costo": 80, "icono": "🏖️"},
+    "otono": {"nombre": "Otoño", "costo": 80, "icono": "🍂"},
+    "nieve": {"nombre": "Nieve", "costo": 100, "icono": "❄️"},
+    "magia": {"nombre": "Mágico", "costo": 150, "icono": "🔮"},
 }
 
 # Misiones sugeridas: cada día salen 3 distintas
@@ -867,6 +883,19 @@ class Juego:
 
     def comprar(self, item: str, hoy: date) -> dict:
         def fn(datos):
+            if item.startswith("suelo-") and item[6:] in SUELOS:
+                clave = item[6:]
+                tengo_s = datos["ajustes"].setdefault("suelos", ["pasto"])
+                if clave in tengo_s:
+                    raise ErrorJuego(f"Ya tienes el suelo «{SUELOS[clave]['nombre']}».")
+                costo = SUELOS[clave]["costo"]
+                if datos["monedas"] < costo:
+                    raise ErrorJuego(f"Te faltan {costo - datos['monedas']} monedas para el suelo «{SUELOS[clave]['nombre']}».")
+                datos["monedas"] -= costo
+                self._sumar(datos, "monedas_gastadas", costo)
+                tengo_s.append(clave)
+                datos["ajustes"]["suelo"] = clave
+                return {"mensaje": f"Desbloqueaste el suelo «{SUELOS[clave]['nombre']}» y ya lo puse en tu ciudad.", "monedas": -costo, "xp": 0, "logros": []}
             if item in TIENDA:
                 t = TIENDA[item]
                 tengo = datos["escudos"] if item == "escudo" else datos["decor"].get(item, 0)
@@ -1047,6 +1076,8 @@ class Juego:
                     a["prueba"] = 0
                     msg = f"Quité {n} monedas de prueba. Tienes {datos['monedas']}."
                 return {"mensaje": msg, "xp": 0, "monedas": 0, "logros": []}
+            if "ciudad" in d:
+                return self._personalizar(datos, d["ciudad"] or {})
             if d.get("mascota") is not None:
                 nombre = " ".join(str(d["mascota"]).split())[:20]
                 if not nombre:
@@ -1054,6 +1085,62 @@ class Juego:
                 a["mascota"] = nombre
             return {"mensaje": f"Tu compañero ahora se llama {a.get('mascota', 'Ori')}.", "xp": 0, "monedas": 0, "logros": []}
         return self._cambiar(fn)
+
+    def _personalizar(self, datos: dict, c: dict) -> dict:
+        a = datos["ajustes"]
+        cambios = []
+        if "lugares" in c:
+            lug = c["lugares"]
+            if not isinstance(lug, dict):
+                raise ErrorJuego("Formato de lugares no válido.")
+            nuevo = {}
+            for item, lista in lug.items():
+                if item not in MOVIBLES or not isinstance(lista, list):
+                    continue
+                tengo = datos["decor"].get(item, 0) + (ARBOLES_GRATIS if item == "arbol" else 0)
+                limpio = []
+                for pos in lista[:tengo]:
+                    if pos is None:
+                        limpio.append(None)
+                        continue
+                    try:
+                        x, y = float(pos[0]), float(pos[1])
+                    except (TypeError, ValueError, IndexError):
+                        raise ErrorJuego("Una posición no es válida.")
+                    if not (0 <= x <= 9 and 0 <= y <= 9):
+                        raise ErrorJuego("Ese lugar está fuera de la ciudad.")
+                    limpio.append([round(x, 2), round(y, 2)])
+                nuevo[item] = limpio
+            a["lugares"] = nuevo
+            cambios.append("objetos")
+        if "suelo" in c:
+            suelo = str(c["suelo"])
+            if suelo not in SUELOS:
+                raise ErrorJuego("Ese suelo no existe.")
+            if suelo not in a.get("suelos", ["pasto"]) and suelo != "pasto":
+                raise ErrorJuego(f"Primero desbloquea el suelo «{SUELOS[suelo]['nombre']}» ({SUELOS[suelo]['costo']} monedas).")
+            a["suelo"] = suelo
+            cambios.append("suelo")
+        if "techos" in c:
+            techos = c["techos"] or {}
+            if not isinstance(techos, dict):
+                raise ErrorJuego("Formato de colores no válido.")
+            limpio = {}
+            for cat, color in techos.items():
+                color = str(color or "").lower()
+                if cat in CATEGORIAS and re.fullmatch(r"#[0-9a-f]{6}", color):
+                    limpio[cat] = color
+            a["techos"] = limpio
+            cambios.append("colores")
+        if "nombre" in c:
+            a["nombre_ciudad"] = " ".join(str(c["nombre"] or "").split())[:24]
+            cambios.append("nombre")
+        if c.get("restablecer"):
+            for k in ("lugares", "techos", "nombre_ciudad"):
+                a.pop(k, None)
+            a["suelo"] = "pasto"
+            return {"mensaje": "Tu ciudad volvió a su diseño original (no perdiste nada de lo comprado).", "xp": 0, "monedas": 0, "logros": []}
+        return {"mensaje": "¡Listo! Guardé tu ciudad como la diseñaste." if cambios else "No hubo cambios.", "xp": 0, "monedas": 0, "logros": []}
 
     # ------------------------------------------------------------ vista completa
 
@@ -1186,6 +1273,10 @@ class Juego:
                         "preguntas": preguntas, "quiz": dia_aprende.get("quiz")},
             "actividad": actividad, "historial": datos["historial"][-15:][::-1],
             "mascota": self._mascota(datos, vh, hoy, ahora.hour), "mascota_nombre": datos["ajustes"].get("mascota", "Ori"), "monedas_prueba": datos["ajustes"].get("prueba", 0),
+            "personal": {"lugares": datos["ajustes"].get("lugares", {}), "suelo": datos["ajustes"].get("suelo", "pasto"),
+                         "suelos": datos["ajustes"].get("suelos", ["pasto"]), "techos": datos["ajustes"].get("techos", {}),
+                         "nombre": datos["ajustes"].get("nombre_ciudad", ""),
+                         "catalogo_suelos": SUELOS, "movibles": list(MOVIBLES), "arboles_gratis": ARBOLES_GRATIS},
             "mascota_etapa": self._etapa(nivel),
             "efectividad": {"7": self._efectividad(datos, hoy, 7), "30": self._efectividad(datos, hoy, 30)},
             "tema": tema, "adviento": adviento, "ideas": ideas, "estatuas": datos["estatuas"][::-1],

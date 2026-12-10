@@ -453,3 +453,42 @@ label.cd-op:has(input:checked) { border-color: var(--brand); background: var(--b
 .cd-prueba strong { display: block; }
 .cd-prueba small { color: var(--muted); }
 .cd-prueba-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- editor de la ciudad ---------- */
+.cd-mapa-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; z-index: 2; }
+.cd-ciudad-nombre { position: absolute; right: 12px; bottom: 12px; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2; font-size: 15px; color: var(--oscuro); background: rgba(255, 255, 255, .75); padding: 4px 12px; border-radius: 999px; }
+.cd-mapa.noche .cd-ciudad-nombre { background: rgba(15, 31, 58, .7); color: #fff; }
+.cd-celda { fill: rgba(255, 255, 255, .14); stroke: rgba(255, 255, 255, .55); stroke-width: .8; cursor: pointer; }
+.cd-celda.activa { fill: rgba(250, 204, 21, .16); stroke: rgba(250, 204, 21, .9); }
+.cd-celda.activa:hover { fill: rgba(250, 204, 21, .45); }
+.cd-obj { cursor: pointer; }
+.cd-obj:hover { filter: brightness(1.1) drop-shadow(0 0 3px #facc15); }
+.cd-editor h3 { font-size: 14px; margin: 16px 0 8px; }
+.cd-ed-ayuda { color: var(--muted); font-size: 13px; margin: 0; }
+.cd-ed-objs { display: flex; flex-wrap: wrap; gap: 6px; }
+.cd-ed-obj { position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--campo); font-size: 20px; cursor: pointer; }
+.cd-ed-obj small { position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--muted); }
+.cd-ed-obj.on { border-color: #eab308; box-shadow: 0 0 0 3px rgba(250, 204, 21, .35); }
+.cd-ed-obj.bodega { opacity: .4; border-style: dashed; }
+.cd-ed-sel { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(250, 204, 21, .14); font-size: 13px; }
+.cd-ed-sel span { color: var(--muted); flex: 1; min-width: 160px; }
+.cd-ed-suelos { display: flex; flex-wrap: wrap; gap: 6px; }
+.cd-ed-suelo { border: 1.5px solid var(--line); background: var(--campo); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--text); }
+.cd-ed-suelo.on { border-color: var(--brand); background: var(--brand-soft); font-weight: 600; }
+.cd-ed-suelo.bloq { opacity: .85; border-style: dashed; }
+.cd-ed-suelo:disabled { opacity: .45; cursor: not-allowed; }
+.cd-ed-techo { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.cd-ed-colores { display: flex; flex-wrap: wrap; gap: 5px; }
+.cd-color { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: var(--c); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; color: #fff; font-size: 12px; line-height: 1; }
+.cd-color.on { box-shadow: 0 0 0 2.5px var(--oscuro); }
+.cd-ed-nombre { width: 100%; max-width: 320px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--campo); font: inherit; }
+.cd-ed-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; align-items: center; }
+.cd-ed-reset { margin-left: auto; }
+@media (max-width: 640px) {
+  .cd-ed-reset { margin-left: 0; }
+  .cd-color { width: 26px; height: 26px; }
+}
+@media (max-width: 760px) {
+  .cd-ciudad-nombre { right: auto; left: 12px; bottom: auto; top: 16px; font-size: 13px; max-width: calc(100% - 180px); }
+  .cd-solo-pc { display: none; }
+}
