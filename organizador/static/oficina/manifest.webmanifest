@@ -1,0 +1,16 @@
+{
+  "name": "Mi Oficina IA",
+  "short_name": "Oficina IA",
+  "description": "Tus 8 agentes de IA trabajando para ti",
+  "start_url": "/oficina",
+  "scope": "/oficina",
+  "display": "standalone",
+  "background_color": "#1e1b4b",
+  "theme_color": "#1e1b4b",
+  "lang": "es",
+  "icons": [
+    { "src": "/static/oficina/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/static/oficina/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/oficina/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

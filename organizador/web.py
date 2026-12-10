@@ -29,6 +29,7 @@ from .planificador import DIAS, construir_contexto, conversar, generar_plan, pla
 from .estudio import ErrorEstudio, PlanEstudio
 from .juego import ErrorJuego, Juego
 from .rutina import TIPOS as TIPOS_RUTINA, ErrorRutina, Rutinas, armar as armar_rutina
+from .oficina import ErrorOficina, Oficina, reporte_finanzas, reporte_pendientes
 
 EN_SERVIDOR = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("EN_SERVIDOR"))
 if not EN_SERVIDOR:
@@ -150,7 +151,8 @@ def requiere_login(f):
         if not session.get("ok"):
             if request.path.startswith("/api/"):
                 return jsonify(error="Sesión cerrada, vuelve a entrar."), 401
-            return redirect(url_for("ciudad_entrar" if request.path.startswith("/ciudad") else "login"))
+            return redirect(url_for("ciudad_entrar" if request.path.startswith("/ciudad") else
+                                    "oficina_entrar" if request.path.startswith("/oficina") else "login"))
         try:
             return f(*a, **kw)
         except PermissionError:
@@ -235,6 +237,46 @@ def ciudad_salir():
 @app.route("/ciudad/manifest.webmanifest")
 def ciudad_manifest():
     r = app.send_static_file("ciudad/manifest.webmanifest")
+    r.mimetype = "application/manifest+json"
+    return r
+
+
+# ---------------------------------------------------------------- Mi Oficina IA (app aparte, misma contraseña)
+
+APP_OFICINA = {"titulo": "Mi Oficina IA", "lema": "Tus 8 agentes de IA trabajando para ti", "icono": "oficina/icono.svg",
+               "manifest": "/oficina/manifest.webmanifest", "color": "#1e1b4b", "clase": "of", "css": "oficina/oficina.css"}
+
+
+@app.route("/oficina/entrar", methods=["GET", "POST"])
+def oficina_entrar():
+    clave = os.getenv("APP_PASSWORD", "").strip()
+    error = None
+    if not clave:
+        error = "Falta configurar APP_PASSWORD en el servidor."
+    elif request.method == "POST":
+        if hmac.compare_digest(request.form.get("clave", "").strip(), clave):
+            session.permanent = True
+            session["ok"] = True
+            return redirect(url_for("oficina_app"))
+        error = "Contraseña incorrecta."
+    return render_template("entrar.html", error=error, app_info=APP_OFICINA)
+
+
+@app.route("/oficina")
+@requiere_login
+def oficina_app():
+    return render_template("oficina.html")
+
+
+@app.route("/oficina/salir")
+def oficina_salir():
+    session.clear()
+    return redirect(url_for("oficina_entrar"))
+
+
+@app.route("/oficina/manifest.webmanifest")
+def oficina_manifest():
+    r = app.send_static_file("oficina/manifest.webmanifest")
     r.mimetype = "application/manifest+json"
     return r
 
@@ -1159,3 +1201,100 @@ if __name__ == "__main__":
     puerto = int(os.getenv("PORT", "8000"))
     print(f"\n🌟 Organizador listo: abre http://localhost:{puerto} en tu navegador\n")
     app.run(host="0.0.0.0", port=puerto, debug=False)
+
+
+# ---------------------------------------------------------------- Mi Oficina IA: API
+
+oficina = Oficina(cfg.carpeta_datos)
+_reportes_cache: dict = {"t": None, "datos": None}
+
+
+def reportes_oficina(forzar: bool = False) -> dict:
+    """Reportes automáticos (sin IA) de Tomás (pendientes) y Lucía (finanzas). Se guardan 5 minutos."""
+    momento = ahora()
+    if not forzar and _reportes_cache["t"] and (momento - _reportes_cache["t"]).total_seconds() < 300:
+        return _reportes_cache["datos"]
+    res = {}
+    try:
+        res["tomas"] = reporte_pendientes(google(), momento.date(), cfg.zona) if credenciales_google() else \
+            {"ok": False, "alerta": "Conecta Google en Orga para ver tus pendientes", "items": [], "cifras": [],
+             "texto": "Orga no está conectado a Google: abre Orga y pulsa «Conectar Google»."}
+    except Exception as e:  # noqa: BLE001
+        res["tomas"] = {"ok": False, "items": [], "cifras": [], "texto": f"No pude leer tus pendientes ({type(e).__name__})."}
+    try:
+        from . import colegio as _col
+        tx = _col._cargar().get("tx", [])
+    except Exception:  # noqa: BLE001
+        tx = []
+    try:
+        with open(os.path.join(os.path.dirname(__file__), "finvital_datos.json"), encoding="utf-8") as f:
+            personales = json.load(f).get("gastos", [])
+    except (OSError, ValueError):
+        personales = []
+    res["lucia"] = reporte_finanzas(tx, personales, momento.date())
+    _reportes_cache.update(t=momento, datos=res)
+    return res
+
+
+def _oficina(fn):
+    try:
+        res = fn()
+    except (ErrorOficina, ValueError) as e:
+        return jsonify(error=str(e) if isinstance(e, ErrorOficina) else "Dato no válido."), 400
+    return jsonify(res=res, estado=oficina.estado(reportes_oficina()))
+
+
+@app.get("/api/oficina")
+@requiere_login
+def api_oficina():
+    return jsonify(oficina.estado(reportes_oficina(request.args.get("forzar") == "1")))
+
+
+@app.post("/api/oficina/tareas")
+@requiere_login
+def api_oficina_crear_tarea():
+    d = request.json or {}
+    return _oficina(lambda: oficina.crear_tarea(d.get("agente"), d.get("titulo"), d.get("detalle", "")))
+
+
+@app.post("/api/oficina/tareas/<tid>")
+@requiere_login
+def api_oficina_tarea(tid):
+    d = request.json or {}
+    if d.get("borrar"):
+        return _oficina(lambda: oficina.borrar_tarea(tid))
+    if d.get("estado"):
+        return _oficina(lambda: oficina.mover_tarea(tid, d["estado"]))
+    return _oficina(lambda: oficina.editar_tarea(tid, d.get("titulo"), d.get("detalle"), d.get("agente")))
+
+
+@app.post("/api/oficina/entregas/<eid>")
+@requiere_login
+def api_oficina_entrega(eid):
+    d = request.json or {}
+    if d.get("borrar"):
+        return _oficina(lambda: oficina.borrar_entrega(eid))
+    return _oficina(lambda: oficina.revisar(eid, bool(d.get("aprobar")), d.get("comentario", "")))
+
+
+@app.post("/api/oficina/mensajes")
+@requiere_login
+def api_oficina_mensaje():
+    d = request.json or {}
+    return _oficina(lambda: oficina.mensaje(d.get("agente"), d.get("texto")))
+
+
+@app.post("/api/oficina/agentes/<aid>")
+@requiere_login
+def api_oficina_agente(aid):
+    d = request.json or {}
+    if "pausa" in d:
+        return _oficina(lambda: oficina.pausar(aid, bool(d["pausa"])))
+    return _oficina(lambda: oficina.marcar_visto(aid))
+
+
+@app.get("/api/oficina/conector")
+@requiere_login
+def api_oficina_conector():
+    from .mcp_orga import clave_oficina
+    return jsonify(url=request.host_url.replace("http://", "https://", 1).rstrip("/") + "/mcp-oficina/" + clave_oficina())

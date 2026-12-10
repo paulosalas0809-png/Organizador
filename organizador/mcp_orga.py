@@ -50,6 +50,11 @@ def clave(variable: str = "ORGA_MCP_TOKEN", archivo_nombre: str = "mcp_token") -
     return archivo.read_text().strip()
 
 
+def clave_oficina() -> str:
+    """Enlace secreto del conector de «Mi Oficina IA»."""
+    return clave("OFICINA_MCP_TOKEN", "mcp_oficina_token")
+
+
 def clave_ciudad() -> str:
     """Enlace secreto del conector propio de «Mi Ciudad» (distinto del de Orga)."""
     return clave("CIUDAD_MCP_TOKEN", "mcp_ciudad_token")
@@ -926,7 +931,7 @@ def ciudad_accion(a: dict) -> str:
 def orga_ayuda(_: dict, permitidas: set | None = None) -> str:
     lineas = ["Acciones disponibles (úsalas con la acción comodín si no aparecen como herramienta propia):"]
     for n, (_, d, props, req, _) in HERRAMIENTAS.items():
-        if n in ("orga_accion", "orga_ayuda") or (permitidas is not None and n not in permitidas) or (permitidas is None and n in SOLO_CIUDAD):
+        if n in ("orga_accion", "orga_ayuda") or (permitidas is not None and n not in permitidas) or (permitidas is None and n not in ORGA_NOMBRES):
             continue
         campos = ", ".join(f"{k}{'*' if k in req else ''} ({v.get('type', 'object')})" for k, v in props.items()) or "sin datos"
         lineas.append(f"- {n}: {d} Datos: {campos}")
@@ -936,8 +941,8 @@ def orga_ayuda(_: dict, permitidas: set | None = None) -> str:
 
 def orga_accion(a: dict, permitidas: set | None = None) -> str:
     nombre = str(a.get("accion", "")).strip()
-    if nombre in ("orga_accion", "orga_ayuda", "ciudad_accion", "ciudad_ayuda") or nombre not in HERRAMIENTAS \
-            or (permitidas is not None and nombre not in permitidas) or (permitidas is None and nombre in SOLO_CIUDAD):
+    if nombre in ("orga_accion", "orga_ayuda", "ciudad_accion", "ciudad_ayuda", "oficina_accion", "oficina_ayuda") or nombre not in HERRAMIENTAS \
+            or (permitidas is not None and nombre not in permitidas) or (permitidas is None and nombre not in ORGA_NOMBRES):
         raise ErrorUsuario(f"No existe la acción «{nombre}». Llama a orga_ayuda para ver la lista.")
     datos = a.get("datos") or {}
     if isinstance(datos, str):
@@ -1175,6 +1180,142 @@ CIUDAD_NOMBRES = {"ver_mi_ciudad", "crear_habito", "editar_habito", "borrar_habi
                   "borrar_mision", "crear_recompensa"} | SOLO_CIUDAD
 ORGA_NOMBRES = set(HERRAMIENTAS) - SOLO_CIUDAD
 
+# ---------------------------------------------------------------- Mi Oficina IA
+
+
+def _of(fn):
+    from .oficina import ErrorOficina
+    try:
+        return fn()
+    except ErrorOficina as e:
+        raise ErrorUsuario(str(e)) from None
+
+
+def ver_oficina(_: dict) -> str:
+    w = _w()
+    return w.oficina.texto(w.reportes_oficina())
+
+
+def ver_agente(a: dict) -> str:
+    w = _w()
+    return _of(lambda: w.oficina.texto(w.reportes_oficina(), a.get("agente")))
+
+
+def crear_tarea_agente(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.crear_tarea(a.get("agente"), a.get("titulo"), a.get("detalle", ""), a.get("origen") or "claude"))
+    return f"Tarea creada para {t['agente']}: «{t['titulo']}» (id={t['id']})."
+
+
+def empezar_tarea(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.mover_tarea(str(a.get("tarea", "")), "en_curso"))
+    return f"«{t['titulo']}» está en curso. Haz el trabajo y luego usa entregar_trabajo con tarea={t['id']}."
+
+
+def mover_tarea_oficina(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.mover_tarea(str(a.get("tarea", "")), str(a.get("estado", ""))))
+    return f"«{t['titulo']}» ahora está en «{t['estado']}»."
+
+
+def editar_tarea_oficina(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.editar_tarea(str(a.get("tarea", "")), a.get("titulo"), a.get("detalle"), a.get("agente")))
+    return f"Tarea actualizada: «{t['titulo']}» ({t['agente']})."
+
+
+def borrar_tarea_oficina(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.borrar_tarea(str(a.get("tarea", ""))))
+    return f"Borré la tarea «{t['titulo']}»."
+
+
+def entregar_trabajo(a: dict) -> str:
+    w = _w()
+    e = _of(lambda: w.oficina.entregar(a.get("agente"), a.get("titulo"), a.get("contenido"), a.get("tarea") or None))
+    return (f"Entrega guardada (id={e['id']}): «{e['titulo']}». El usuario la verá en «Para revisar» de Mi Oficina IA "
+            "y podrá aprobarla o pedir cambios.")
+
+
+def revisar_entrega(a: dict) -> str:
+    w = _w()
+    e = _of(lambda: w.oficina.revisar(str(a.get("entrega", "")), bool(a.get("aprobar")), a.get("comentario", "")))
+    return f"Entrega «{e['titulo']}» {'aprobada' if e['estado'] == 'aprobada' else 'devuelta con cambios'}."
+
+
+def responder_como_agente(a: dict) -> str:
+    w = _w()
+    m = _of(lambda: w.oficina.mensaje(a.get("agente"), a.get("texto"), de="agente"))
+    return f"Mensaje enviado como {m['agente']}."
+
+
+def pausar_agente(a: dict) -> str:
+    w = _w()
+    r = _of(lambda: w.oficina.pausar(a.get("agente"), a.get("pausa", True) is not False))
+    return f"{r['agente']} {'quedó en pausa' if r['pausa'] else 'vuelve a trabajar'}."
+
+
+def reporte_pendientes_oficina(_: dict) -> str:
+    return _w().reportes_oficina(True)["tomas"]["texto"]
+
+
+def reporte_finanzas_oficina(_: dict) -> str:
+    return _w().reportes_oficina(True)["lucia"]["texto"]
+
+
+def oficina_ayuda(_: dict) -> str:
+    return orga_ayuda({}, OFICINA_NOMBRES - {"oficina_ayuda", "oficina_accion"})
+
+
+def oficina_accion(a: dict) -> str:
+    nombre = str(a.get("accion", "")).strip()
+    if nombre in ("oficina_ayuda", "oficina_accion") or nombre not in OFICINA_NOMBRES:
+        raise ErrorUsuario(f"No existe la acción «{nombre}» en Mi Oficina. Llama a oficina_ayuda para ver la lista.")
+    return orga_accion(a, OFICINA_NOMBRES)
+
+
+_AG = _p("string", "Agente: vera (YouTube), tomas (pendientes), lucia (finanzas), nico (nichos), sofia (freelance), diego (productos digitales), ana (contenido y afiliados), leo (automatizaciones)")
+_TA = _p("string", "id de la tarea (de ver_oficina)")
+HERRAMIENTAS.update({
+    "ver_oficina": (ver_oficina, "Estado de Mi Oficina IA: cada agente con sus tareas, entregas y mensajes del usuario sin responder. Úsala primero.", {}, [], SOLO_LECTURA),
+    "ver_agente": (ver_agente, "Detalle de un agente: misión, qué hace, todas sus tareas (con el detalle), entregas y reporte automático.", {"agente": _AG}, ["agente"], SOLO_LECTURA),
+    "crear_tarea_agente": (crear_tarea_agente, "Crea un encargo para un agente.", {"agente": _AG, "titulo": _p("string", "Qué debe hacer"),
+                           "detalle": _p("string", "Instrucciones, contexto y formato esperado")}, ["agente", "titulo"], ESCRITURA),
+    "empezar_tarea": (empezar_tarea, "Marca una tarea como «Trabajando» antes de hacerla (el usuario ve al agente trabajando).", {"tarea": _TA}, ["tarea"], ESCRITURA),
+    "entregar_trabajo": (entregar_trabajo, "Guarda el trabajo terminado de un agente para que el usuario lo revise. El contenido debe estar completo y listo para usar (markdown: títulos, listas, tablas). Si es de una tarea, pasa su id: queda «Para revisar».",
+                         {"agente": _AG, "titulo": _p("string", "Título de la entrega"), "contenido": _p("string", "El trabajo completo en markdown"),
+                          "tarea": _TA}, ["agente", "titulo", "contenido"], ESCRITURA),
+    "mover_tarea_oficina": (mover_tarea_oficina, "Cambia el estado de una tarea: pendiente, en_curso, revision o hecha.", {"tarea": _TA, "estado": _p("string", "pendiente | en_curso | revision | hecha")}, ["tarea", "estado"], ESCRITURA),
+    "editar_tarea_oficina": (editar_tarea_oficina, "Edita título, detalle o agente de una tarea.", {"tarea": _TA, "titulo": _p("string", "Nuevo título"),
+                             "detalle": _p("string", "Nuevo detalle"), "agente": _AG}, ["tarea"], ESCRITURA),
+    "borrar_tarea_oficina": (borrar_tarea_oficina, "Borra una tarea (confirma antes con el usuario).", {"tarea": _TA}, ["tarea"], {**ESCRITURA, "destructiveHint": True}),
+    "revisar_entrega": (revisar_entrega, "Aprueba una entrega o la devuelve con cambios (solo si el usuario lo pide).", {"entrega": _p("string", "id de la entrega"),
+                        "aprobar": _p("boolean", "true aprueba, false pide cambios"), "comentario": _p("string", "Qué cambiar")}, ["entrega", "aprobar"], ESCRITURA),
+    "responder_como_agente": (responder_como_agente, "Responde en el chat del agente dentro de la app (por ejemplo a un ✉ mensaje del usuario).", {"agente": _AG, "texto": _p("string", "Respuesta")}, ["agente", "texto"], ESCRITURA),
+    "pausar_agente": (pausar_agente, "Pone en pausa a un agente o lo reactiva (pausa=false).", {"agente": _AG, "pausa": _p("boolean", "true pausa, false reactiva")}, ["agente"], ESCRITURA),
+    "reporte_pendientes": (reporte_pendientes_oficina, "Reporte de Tomás con los pendientes reales del usuario (Google Tasks y Calendar): vencidas, hoy, mañana y eventos.", {}, [], SOLO_LECTURA),
+    "reporte_finanzas": (reporte_finanzas_oficina, "Reporte de Lucía: ingresos, gastos y saldo del colegio (mes y año), categorías, gastos personales y alertas.", {}, [], SOLO_LECTURA),
+    "oficina_ayuda": (oficina_ayuda, "Lista todas las acciones de Mi Oficina (incluidas las nuevas).", {}, [], SOLO_LECTURA),
+    "oficina_accion": (oficina_accion, "Ejecuta cualquier acción de Mi Oficina por nombre (sirve para acciones nuevas sin reconectar).",
+                       {"accion": _p("string", "Nombre de la acción"), "datos": {"type": "object", "description": "Datos de la acción"}}, ["accion"], ESCRITURA),
+})
+OFICINA_NOMBRES = {"ver_oficina", "ver_agente", "crear_tarea_agente", "empezar_tarea", "entregar_trabajo", "mover_tarea_oficina",
+                   "editar_tarea_oficina", "borrar_tarea_oficina", "revisar_entrega", "responder_como_agente", "pausar_agente",
+                   "reporte_pendientes", "reporte_finanzas", "oficina_ayuda", "oficina_accion"}
+INSTRUCCIONES_OFICINA = (
+    "Mi Oficina IA es el equipo de 8 agentes del usuario (Perú, zona America/Lima, moneda soles). Tú eres el cerebro de todos: "
+    "cuando el usuario pida que la oficina o un agente trabaje, llama a ver_oficina, elige las tareas «Por hacer» (o las que pida), "
+    "marca cada una con empezar_tarea, HAZ el trabajo de verdad con la voz y especialidad del agente (busca en la web cuando haga "
+    "falta y cita fuentes; no inventes cifras) y guárdalo con entregar_trabajo pasando el id de la tarea. Las entregas deben ser "
+    "completas y accionables: guiones listos para grabar, tablas de precios, pasos concretos, mensajes listos para enviar. "
+    "Agentes: Vera (videos de YouTube para generar ingresos), Tomás (pendientes reales: usa reporte_pendientes), Lucía (finanzas: "
+    "usa reporte_finanzas), y 5 de monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales), "
+    "Ana (contenido y afiliados), Leo (automatizaciones para negocios). Si ves ✉ mensajes del usuario, contéstalos con "
+    "responder_como_agente. Cuando termines, resume en el chat qué entregó cada agente y recuérdale revisarlo en la app. "
+    "Si no ves una herramienta, usa oficina_ayuda y oficina_accion. Responde en español."
+)
+
 INSTRUCCIONES_CIUDAD = (
     "Mi Ciudad es la app de hábitos del usuario (Perú, zona America/Lima): hábitos y misiones que dan XP y monedas, rachas con "
     "escudo, logros, tienda y una ciudad cuyos edificios crecen con cada categoría. Actúa como su coach de hábitos: cercano, breve "
@@ -1190,6 +1331,8 @@ SERVIDORES = {
     "orga": {"nombres": ORGA_NOMBRES, "info": {"name": "orga", "title": "Orga — tu organizador", "version": "1.4.0"}, "instrucciones": INSTRUCCIONES},
     "ciudad": {"nombres": CIUDAD_NOMBRES, "info": {"name": "mi-ciudad", "title": "Mi Ciudad — hábitos", "version": "1.2.0"},
                "instrucciones": INSTRUCCIONES_CIUDAD},
+    "oficina": {"nombres": OFICINA_NOMBRES, "info": {"name": "mi-oficina-ia", "title": "Mi Oficina IA — tus agentes", "version": "1.0.0"},
+                "instrucciones": INSTRUCCIONES_OFICINA},
 }
 
 
@@ -1278,6 +1421,14 @@ def mcp_ciudad(token):
     if not hmac.compare_digest(token.encode(), clave_ciudad().encode()):
         return jsonify(error="No autorizado"), 404
     return _servir("ciudad")
+
+
+@bp.route("/mcp-oficina/<token>", methods=["GET", "POST", "DELETE"])
+def mcp_oficina(token):
+    """Conector de «Mi Oficina IA» para un chat de Claude que coordina a los agentes."""
+    if not hmac.compare_digest(token.encode(), clave_oficina().encode()):
+        return jsonify(error="No autorizado"), 404
+    return _servir("oficina")
 
 
 def _servir(servidor: str):
