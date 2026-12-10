@@ -40,14 +40,19 @@ def _w():
     return web
 
 
-def clave() -> str:
-    if os.getenv("ORGA_MCP_TOKEN", "").strip():
-        return os.environ["ORGA_MCP_TOKEN"].strip()
+def clave(variable: str = "ORGA_MCP_TOKEN", archivo_nombre: str = "mcp_token") -> str:
+    if os.getenv(variable, "").strip():
+        return os.environ[variable].strip()
     w = _w()
-    archivo = w.cfg.carpeta_datos / "mcp_token"
+    archivo = w.cfg.carpeta_datos / archivo_nombre
     if not archivo.exists():
         archivo.write_text(secrets.token_urlsafe(24))
     return archivo.read_text().strip()
+
+
+def clave_ciudad() -> str:
+    """Enlace secreto del conector propio de «Mi Ciudad» (distinto del de Orga)."""
+    return clave("CIUDAD_MCP_TOKEN", "mcp_ciudad_token")
 
 
 # ---------------------------------------------------------------- utilidades de las herramientas
@@ -613,7 +618,7 @@ def _premio_txt(res: dict | None) -> str:
         partes.append(f"{res['xp']:+d} XP")
     if res.get("monedas"):
         partes.append(f"{res['monedas']:+d} monedas")
-    texto = (" En «Mi ciudad»: " + ", ".join(partes) + ".") if partes else ""
+    texto = (" En «Mi Ciudad»: " + ", ".join(partes) + ".") if partes else ""
     if res.get("nivel_nuevo"):
         texto += f" ¡Subió a nivel {res['nivel_nuevo']}!"
     if res.get("edificio"):
@@ -696,10 +701,83 @@ def crear_recompensa(a: dict) -> str:
     return f"Recompensa en la tienda: «{r['nombre']}» por {r['costo']} monedas."
 
 
-def orga_ayuda(_: dict) -> str:
-    lineas = ["Acciones de Orga (úsalas con orga_accion si no aparecen como herramienta propia):"]
+def ver_logros(_: dict) -> str:
+    w = _w()
+    e = w.juego.estado(w.ahora())
+    lineas = [f"Mejor racha: {e['mejor_racha']} · días activos seguidos: {e['dias_activos']} · "
+              f"hábitos marcados: {e['contadores'].get('habitos', 0)}", "Logros:"]
+    for lg in e["logros"]:
+        lineas.append(f"- {lg['icono']} {lg['nombre']}: " + (f"desbloqueado el {lg['fecha']}" if lg["fecha"] else f"{lg['avance']}/{lg['meta']}")
+                      + f" ({lg['desc']} +{lg['monedas']} monedas)")
+    if e["historial"]:
+        lineas.append("Lo último que ganó: " + "; ".join(f"{h['motivo']} (+{h['xp']} XP)" for h in e["historial"][:8]))
+    return "\n".join(lineas)
+
+
+def ver_aprende_hoy(_: dict) -> str:
+    w = _w()
+    a = w.juego.estado(w.ahora())["aprende"]
+    p = a["pildora"]
+    lineas = [f"PÍLDORA DEL DÍA ({p['tema']}) — {p['titulo']}: {p['texto']}" + (" [ya leída]" if a["pildora_leida"] else ""), ""]
+    if a["quiz"]:
+        lineas.append(f"Cuestionario de hoy ya respondido: {a['quiz']['buenas']}/5.")
+    else:
+        lineas.append("CUESTIONARIO DE HOY (hazle las preguntas al usuario y envía sus respuestas con responder_cuestionario):")
+        for q in a["preguntas"]:
+            lineas.append(f"{q['n'] + 1}. {q['pregunta']} " + " ".join(f"({k + 1}) {o}" for k, o in enumerate(q["opciones"])))
+    return "\n".join(lineas)
+
+
+def marcar_pildora_leida(_: dict) -> str:
+    w = _w()
+    res = w.juego.leer_pildora(w.ahora().date())
+    return "Píldora marcada como leída." + _premio_txt(res)
+
+
+def responder_cuestionario(a: dict) -> str:
+    w = _w()
+    resp = a.get("respuestas")
+    if not isinstance(resp, list) or len(resp) != 5:
+        raise ErrorUsuario("Envía las 5 respuestas como números de opción (1, 2 o 3), en orden.")
+    try:
+        cero = [int(x) - 1 for x in resp]
+    except (TypeError, ValueError):
+        raise ErrorUsuario("Las respuestas deben ser números de opción (1, 2 o 3).") from None
+    res = _juego_llamar(lambda: w.juego.responder_quiz(w.ahora().date(), cero))
+    det = "; ".join(f"{r['n'] + 1}: {'bien' if r['ok'] else 'mal (era la ' + str(r['correcta'] + 1) + ')'} — {r['explicacion']}" for r in res["resultado"])
+    return f"Acertó {res['buenas']} de 5. {det}" + _premio_txt(res)
+
+
+def comprar_en_tienda(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.comprar(str(a.get("articulo", "")).strip(), w.ahora().date()))
+    return res["mensaje"]
+
+
+def ver_tienda(_: dict) -> str:
+    w = _w()
+    e = w.juego.estado(w.ahora())
+    lineas = [f"Monedas: {e['monedas']}.", "Artículos (id · nombre · costo · tiene/máximo):"]
+    lineas += [f"- {t['id']} · {t['nombre']} · {t['costo']} · {t['tengo']}/{t['max']}" for t in e["tienda"]]
+    lineas.append("Recompensas personales: " + (", ".join(f"{r['nombre']} ({r['costo']})" for r in e["recompensas"]) or "ninguna"))
+    return "\n".join(lineas)
+
+
+def ciudad_ayuda(_: dict) -> str:
+    return orga_ayuda({}, CIUDAD_NOMBRES - {"ciudad_ayuda", "ciudad_accion"})
+
+
+def ciudad_accion(a: dict) -> str:
+    nombre = str(a.get("accion", "")).strip()
+    if nombre in ("ciudad_ayuda", "ciudad_accion") or nombre not in CIUDAD_NOMBRES:
+        raise ErrorUsuario(f"No existe la acción «{nombre}» en Mi Ciudad. Llama a ciudad_ayuda para ver la lista.")
+    return orga_accion(a, CIUDAD_NOMBRES)
+
+
+def orga_ayuda(_: dict, permitidas: set | None = None) -> str:
+    lineas = ["Acciones disponibles (úsalas con la acción comodín si no aparecen como herramienta propia):"]
     for n, (_, d, props, req, _) in HERRAMIENTAS.items():
-        if n in ("orga_accion", "orga_ayuda"):
+        if n in ("orga_accion", "orga_ayuda") or (permitidas is not None and n not in permitidas) or (permitidas is None and n in SOLO_CIUDAD):
             continue
         campos = ", ".join(f"{k}{'*' if k in req else ''} ({v.get('type', 'object')})" for k, v in props.items()) or "sin datos"
         lineas.append(f"- {n}: {d} Datos: {campos}")
@@ -707,9 +785,10 @@ def orga_ayuda(_: dict) -> str:
     return "\n".join(lineas)
 
 
-def orga_accion(a: dict) -> str:
+def orga_accion(a: dict, permitidas: set | None = None) -> str:
     nombre = str(a.get("accion", "")).strip()
-    if nombre in ("orga_accion", "orga_ayuda") or nombre not in HERRAMIENTAS:
+    if nombre in ("orga_accion", "orga_ayuda", "ciudad_accion", "ciudad_ayuda") or nombre not in HERRAMIENTAS \
+            or (permitidas is not None and nombre not in permitidas) or (permitidas is None and nombre in SOLO_CIUDAD):
         raise ErrorUsuario(f"No existe la acción «{nombre}». Llama a orga_ayuda para ver la lista.")
     datos = a.get("datos") or {}
     if isinstance(datos, str):
@@ -836,9 +915,9 @@ HERRAMIENTAS = {
 
 _CAT = "Aprendizaje, Físico, Disciplina, Bienestar, Social o Finanzas"
 HERRAMIENTAS.update({
-    "ver_mi_ciudad": (ver_mi_ciudad, "Sección «Mi ciudad» de Orga: nivel, XP, monedas, hábitos (id, racha, fuerza, si está hecho hoy), misiones del día y edificios. Úsalo antes de crear o marcar hábitos.",
+    "ver_mi_ciudad": (ver_mi_ciudad, "App «Mi Ciudad»: nivel, XP, monedas, hábitos (id, racha, fuerza, si está hecho hoy), misiones del día y edificios. Úsalo antes de crear o marcar hábitos.",
                       {}, [], SOLO_LECTURA),
-    "crear_habito": (crear_habito, "Crea un hábito en «Mi ciudad». Cada vez que se marca da XP y monedas según la dificultad. Sugiere un «cuándo» concreto (después de… / a las…) y una versión mínima para días difíciles.",
+    "crear_habito": (crear_habito, "Crea un hábito en «Mi Ciudad». Cada vez que se marca da XP y monedas según la dificultad. Sugiere un «cuándo» concreto (después de… / a las…) y una versión mínima para días difíciles.",
                      {"nombre": _p("string", "Nombre corto, ej. «Estudiar 25 minutos»"), "categoria": _p("string", _CAT),
                       "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"], "description": "facil 10 XP, media 20 XP, dificil 30 XP"},
                       "frecuencia": _p("string", "«diario», «3 por semana» o días como «lun, mie, vie» (por defecto diario)"),
@@ -855,7 +934,7 @@ HERRAMIENTAS.update({
     "marcar_habito": (marcar_habito, "Marca un hábito como hecho hoy (o ayer, si se le olvidó). minimo=true si solo hizo la versión mínima (mitad de premio, mantiene la racha). deshacer=true para desmarcar.",
                       {"habito": _p("string", "id o nombre"), "dia": _p("string", "«hoy» (por defecto) o «ayer»"),
                        "minimo": _p("boolean", "Solo hizo la versión mínima"), "deshacer": _p("boolean", "Desmarcar")}, ["habito"], ESCRITURA),
-    "crear_mision": (crear_mision, "Crea una misión (reto puntual, se hace una vez) en «Mi ciudad».",
+    "crear_mision": (crear_mision, "Crea una misión (reto puntual, se hace una vez) en «Mi Ciudad».",
                      {"titulo": _p("string", "Título"), "descripcion": _p("string", "Detalle (opcional)"), "categoria": _p("string", _CAT),
                       "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"], "description": "facil 15 XP, media 25 XP, dificil 40 XP"},
                       "fecha": _p("string", "Para cuándo, AAAA-MM-DD (opcional)")}, ["titulo"], ESCRITURA),
@@ -870,19 +949,54 @@ HERRAMIENTAS.update({
                     {"accion": _p("string", "Nombre de la acción, ej. «crear_habito»"), "datos": {"type": "object", "description": "Los datos de esa acción"}},
                     ["accion"], {**ESCRITURA, "destructiveHint": True}),
 })
+HERRAMIENTAS.update({
+    "ver_logros": (ver_logros, "Logros de Mi Ciudad (desbloqueados y avance), mejor racha y lo último que ganó.", {}, [], SOLO_LECTURA),
+    "ver_tienda": (ver_tienda, "Monedas, artículos de la tienda (escudo de racha y adornos de la ciudad) y recompensas personales.", {}, [], SOLO_LECTURA),
+    "comprar_en_tienda": (comprar_en_tienda, "Compra un artículo (id de ver_tienda: escudo, arbol, flores, farol, banca, fuente, estatua) o canjea una recompensa personal por su nombre. Confirma antes con el usuario.",
+                          {"articulo": _p("string", "id del artículo o nombre de la recompensa")}, ["articulo"], ESCRITURA),
+    "ver_aprende_hoy": (ver_aprende_hoy, "La píldora del día y las 5 preguntas del cuestionario diario (para hacérselas al usuario).", {}, [], SOLO_LECTURA),
+    "marcar_pildora_leida": (marcar_pildora_leida, "Marca la píldora del día como leída (+5 XP una vez al día).", {}, [], ESCRITURA),
+    "responder_cuestionario": (responder_cuestionario, "Envía las 5 respuestas del usuario al cuestionario de hoy (solo una vez al día). No le digas las respuestas antes.",
+                               {"respuestas": {"type": "array", "items": {"type": "integer"}, "description": "Número de opción elegida (1, 2 o 3) para cada pregunta, en orden"}},
+                               ["respuestas"], ESCRITURA),
+    "ciudad_ayuda": (ciudad_ayuda, "Lista todas las acciones de Mi Ciudad con sus datos, incluidas las nuevas que quizá no aparecen aún como herramienta.", {}, [], SOLO_LECTURA),
+    "ciudad_accion": (ciudad_accion, "Ejecuta cualquier acción de Mi Ciudad por su nombre (ver ciudad_ayuda) cuando no tengas una herramienta propia para eso.",
+                      {"accion": _p("string", "Nombre de la acción"), "datos": {"type": "object", "description": "Los datos de esa acción"}},
+                      ["accion"], {**ESCRITURA, "destructiveHint": True}),
+})
+# Solo en el conector de Mi Ciudad (el de Orga conserva las acciones básicas de hábitos)
+SOLO_CIUDAD = {"ver_logros", "ver_tienda", "comprar_en_tienda", "ver_aprende_hoy", "marcar_pildora_leida", "responder_cuestionario",
+               "ciudad_ayuda", "ciudad_accion"}
+CIUDAD_NOMBRES = {"ver_mi_ciudad", "crear_habito", "editar_habito", "borrar_habito", "marcar_habito", "crear_mision", "completar_mision",
+                  "borrar_mision", "crear_recompensa"} | SOLO_CIUDAD
+ORGA_NOMBRES = set(HERRAMIENTAS) - SOLO_CIUDAD
+
+INSTRUCCIONES_CIUDAD = (
+    "Mi Ciudad es la app de hábitos del usuario (Perú, zona America/Lima): hábitos y misiones que dan XP y monedas, rachas con "
+    "escudo, logros, tienda y una ciudad cuyos edificios crecen con cada categoría. Actúa como su coach de hábitos: cercano, breve "
+    "y motivador, sin culpas. Mira primero ver_mi_ciudad. Al crear hábitos propón que sean pequeños, con un momento concreto "
+    "(«después de…») y una versión mínima para días difíciles. Si un día cuesta, sugiere marcar el mínimo en vez de fallar. "
+    "Pide confirmación antes de borrar o de comprar. Si no tienes una herramienta para algo, usa ciudad_ayuda y ciudad_accion. "
+    "Responde en español."
+)
+SERVIDORES = {
+    "orga": {"nombres": ORGA_NOMBRES, "info": {"name": "orga", "title": "Orga — tu organizador", "version": "1.4.0"}, "instrucciones": INSTRUCCIONES},
+    "ciudad": {"nombres": CIUDAD_NOMBRES, "info": {"name": "mi-ciudad", "title": "Mi Ciudad — hábitos", "version": "1.0.0"},
+               "instrucciones": INSTRUCCIONES_CIUDAD},
+}
 
 
-def _lista_herramientas() -> list[dict]:
+def _lista_herramientas(nombres: set | None = None) -> list[dict]:
     return [{"name": n, "description": d, "inputSchema": {"type": "object", "properties": props, "required": req},
              "annotations": {**anot, "title": n.replace("_", " ").capitalize()}}
-            for n, (_, d, props, req, anot) in HERRAMIENTAS.items()]
+            for n, (_, d, props, req, anot) in HERRAMIENTAS.items() if nombres is None or n in nombres]
 
 
-def _llamar(nombre: str, argumentos: dict) -> dict:
+def _llamar(nombre: str, argumentos: dict, nombres: set | None = None) -> dict:
     from googleapiclient.errors import HttpError
 
     from .google_api import EscrituraDesactivada
-    if nombre not in HERRAMIENTAS:
+    if nombre not in HERRAMIENTAS or (nombres is not None and nombre not in nombres):
         raise KeyError(nombre)
     try:
         texto, error = HERRAMIENTAS[nombre][0](argumentos or {}), False
@@ -915,7 +1029,8 @@ def _respuesta(mid, resultado=None, error=None) -> dict:
     return r
 
 
-def _atender(m: dict) -> dict | None:
+def _atender(m: dict, servidor: str = "orga") -> dict | None:
+    srv = SERVIDORES[servidor]
     if not isinstance(m, dict) or m.get("jsonrpc") != "2.0" or "method" not in m:
         return _respuesta(m.get("id") if isinstance(m, dict) else None, error={"code": -32600, "message": "Solicitud no válida"})
     metodo, mid, params = m["method"], m.get("id"), m.get("params") or {}
@@ -926,16 +1041,16 @@ def _atender(m: dict) -> dict | None:
         return _respuesta(mid, {
             "protocolVersion": pedida if pedida in VERSIONES else VERSIONES[0],
             "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "orga", "title": "Orga — tu organizador", "version": "1.3.0"},
-            "instructions": INSTRUCCIONES,
+            "serverInfo": srv["info"],
+            "instructions": srv["instrucciones"],
         })
     if metodo == "ping":
         return _respuesta(mid, {})
     if metodo == "tools/list":
-        return _respuesta(mid, {"tools": _lista_herramientas()})
+        return _respuesta(mid, {"tools": _lista_herramientas(srv["nombres"])})
     if metodo == "tools/call":
         try:
-            return _respuesta(mid, _llamar(params.get("name", ""), params.get("arguments") or {}))
+            return _respuesta(mid, _llamar(params.get("name", ""), params.get("arguments") or {}, srv["nombres"]))
         except KeyError:
             return _respuesta(mid, error={"code": -32602, "message": f"Herramienta desconocida: {params.get('name')}"})
     if metodo in ("resources/list", "prompts/list"):
@@ -947,13 +1062,25 @@ def _atender(m: dict) -> dict | None:
 def mcp(token):
     if not hmac.compare_digest(token.encode(), clave().encode()):
         return jsonify(error="No autorizado"), 404
+    return _servir("orga")
+
+
+@bp.route("/mcp-ciudad/<token>", methods=["GET", "POST", "DELETE"])
+def mcp_ciudad(token):
+    """Conector propio de «Mi Ciudad» para un chat de Claude dedicado a hábitos."""
+    if not hmac.compare_digest(token.encode(), clave_ciudad().encode()):
+        return jsonify(error="No autorizado"), 404
+    return _servir("ciudad")
+
+
+def _servir(servidor: str):
     if request.method != "POST":
         return Response(status=405, headers={"Allow": "POST"})
     cuerpo = request.get_json(silent=True)
     if cuerpo is None:
         return jsonify(_respuesta(None, error={"code": -32700, "message": "JSON no válido"})), 400
     if isinstance(cuerpo, list):
-        respuestas = [r for r in (_atender(m) for m in cuerpo) if r is not None]
+        respuestas = [r for r in (_atender(m, servidor) for m in cuerpo) if r is not None]
         return (jsonify(respuestas), 200) if respuestas else Response(status=202)
-    r = _atender(cuerpo)
+    r = _atender(cuerpo, servidor)
     return (jsonify(r), 200) if r is not None else Response(status=202)
