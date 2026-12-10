@@ -81,95 +81,241 @@ function promptAgente(a) {
 const PROMPT_TODOS = "Usa el conector «Mi Oficina IA». Pon a trabajar a toda la oficina: revisa ver_oficina, haz una tarea «Por hacer» de cada agente (Tomás con reporte_pendientes y Lucía con reporte_finanzas), entrega cada trabajo con entregar_trabajo y al final dame un resumen de lo que entregó cada uno.";
 const urlClaude = (p) => "https://claude.ai/new?q=" + encodeURIComponent(p);
 
-// ---------------------------------------------------------------- dibujo de la oficina (isométrico)
-const T = 44, OX = 250, OY = 40;
+// ---------------------------------------------------------------- dibujo de la oficina (piso isométrico con zonas)
+// Zonas: escritorios (madera), jardín con árbol, sala con sofá, ping-pong y cafetería.
+// Cada agente va a una zona según su estado: trabaja en su escritorio, espera tu revisión en el café,
+// pasea por el jardín o juega ping-pong si está libre, y duerme en el sofá si está en pausa.
+const T = 44, OX = 250, OY = 44, W = 14, D = 10, H = 82;
 const iso = (x, y, z = 0) => [+((x - y) * T / 2 + OX).toFixed(1), +((x + y) * T / 4 + OY - z).toFixed(1)];
 const P = (...p) => p.map((q) => q.join(",")).join(" ");
+const M_PISO = `matrix(${T / 2} ${T / 4} ${-T / 2} ${T / 4} ${OX} ${OY})`;   // coordenadas del piso (x, y)
+const M_FONDO = `matrix(${T / 2} ${T / 4} 0 -1 ${OX} ${OY})`;               // pared del fondo (x, altura)
+const M_IZQ = `matrix(${-T / 2} ${T / 4} 0 -1 ${OX} ${OY})`;                // pared izquierda (y, altura)
+const NS = 'vector-effect="non-scaling-stroke"';
 function caja(x, y, w, d, h, z, c) {
   const a = iso(x, y + d, z), b = iso(x + w, y + d, z), cc = iso(x + w, y, z);
   const at = iso(x, y + d, z + h), bt = iso(x + w, y + d, z + h), ct = iso(x + w, y, z + h), dt = iso(x, y, z + h);
   return `<polygon points="${P(a, b, bt, at)}" fill="${c[0]}"/><polygon points="${P(b, cc, ct, bt)}" fill="${c[1]}"/><polygon points="${P(at, bt, ct, dt)}" fill="${c[2]}"/>`;
 }
-const PUESTOS = [[1, 1.2], [3.6, 1.2], [6.2, 1.2], [8.8, 1.2], [1, 5.1], [3.6, 5.1], [6.2, 5.1], [8.8, 5.1]];
+const losa = (x, y, w, d, z, c, extra = "") => `<polygon points="${P(iso(x, y, z), iso(x + w, y, z), iso(x + w, y + d, z), iso(x, y + d, z))}" fill="${c}" ${extra}/>`;
 
-function persona(a, x, y) {
-  const [px, py] = iso(x, y);
-  const trab = a.estado === "trabajando", pausa = a.estado === "pausa";
-  return `<g class="of-persona${trab ? " trab" : ""}${pausa ? " zz" : ""}">
-    <ellipse cx="${px}" cy="${py + 2}" rx="11" ry="4" fill="rgba(0,0,0,.18)"/>
-    <rect x="${px - 10}" y="${py - 22}" width="20" height="22" rx="8" fill="${a.color}"/>
-    <rect x="${px - 3}" y="${py - 22}" width="6" height="7" rx="2" fill="rgba(255,255,255,.5)"/>
-    <circle cx="${px}" cy="${py - 31}" r="10" fill="${a.piel}"/>
-    <path d="M${px - 10.5} ${py - 31}q0 -12 10.5 -12q10.5 0 10.5 12q-3 -6 -10.5 -6q-7.5 0 -10.5 6z" fill="${a.pelo}"/>
-    ${pausa ? `<path d="M${px - 6} ${py - 30}h4M${px + 2} ${py - 30}h4" stroke="#1e1b4b" stroke-width="1.6" stroke-linecap="round"/>`
-      : `<circle cx="${px - 3.6}" cy="${py - 30}" r="1.6" fill="#1e1b4b"/><circle cx="${px + 3.6}" cy="${py - 30}" r="1.6" fill="#1e1b4b"/>`}
-    <path d="M${px - 3} ${py - 25.5}q3 2.4 6 0" stroke="#1e1b4b" stroke-width="1.3" fill="none" stroke-linecap="round"/>
-    <g class="of-brazos"><rect x="${px - 15}" y="${py - 17}" width="7" height="5" rx="2.5" fill="${a.piel}"/><rect x="${px + 8}" y="${py - 17}" width="7" height="5" rx="2.5" fill="${a.piel}"/></g>
-  </g>`;
+const PUESTOS = [[0.8, 1.0], [2.7, 1.0], [4.6, 1.0], [6.5, 1.0], [0.8, 3.4], [2.7, 3.4], [4.6, 3.4], [6.5, 3.4]];
+// lugares fuera del escritorio: [x, y, altura del piso, movimiento]
+const LUGARES = {
+  revision: [[10.4, 8.2, 0, "taza"], [11.9, 8.2, 0, "taza"], [13.4, 8.2, 0, "taza"], [11.0, 9.4, 0, "taza"]],
+  libre: [[5.65, 7.5, 0, "ping"], [8.75, 7.5, 0, "ping"], [9.9, 3.4, 7, "pasea"], [12.6, 2.0, 7, "pasea"], [4.9, 9.2, 0, "pasea"], [9.4, 5.6, 0, "pasea"], [8.8, 9.2, 0, "pasea"], [3.1, 5.8, 0, "pasea"]],
+  pausa: [[1.55, 7.7, 5, "sofa"], [2.5, 7.7, 5, "sofa"], [3.45, 7.7, 5, "sofa"]],
+};
+
+// muñeco: los pies quedan en (0,0)
+function persona(a, modo) {
+  const pausa = a.estado === "pausa";
+  const sent = modo === "escritorio" || modo === "sofa";
+  const dy = sent ? 8 : 0;
+  let s = `<ellipse cx="0" cy="2" rx="11" ry="4" fill="rgba(15,23,42,.22)"/>`;
+  if (!sent) s += `<rect x="-7" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/><rect x="1.5" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/>` +
+    `<rect x="-8.5" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/><rect x="1" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/>`;
+  else if (modo === "sofa") s += `<rect x="-8" y="-5" width="16" height="7" rx="3" fill="#1f2937"/>`;
+  s += `<rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="${a.color}"/><rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="url(#of-luz-cuerpo)"/>` +
+    `<path d="M-4.5 ${-30 + dy}l4.5 5.5l4.5 -5.5z" fill="rgba(255,255,255,.6)"/>`;
+  if (modo === "escritorio") s += `<g class="of-brazos"><rect x="-15" y="${-23 + dy}" width="7" height="5" rx="2.5" fill="${a.piel}"/><rect x="8" y="${-23 + dy}" width="7" height="5" rx="2.5" fill="${a.piel}"/></g>`;
+  else s += `<rect x="-14.5" y="${-28 + dy}" width="5.5" height="15" rx="2.7" fill="${a.color}"/><rect x="9" y="${-28 + dy}" width="5.5" height="15" rx="2.7" fill="${a.color}"/>` +
+    `<rect x="-14.5" y="${-28 + dy}" width="5.5" height="15" rx="2.7" fill="rgba(0,0,0,.14)"/><rect x="9" y="${-28 + dy}" width="5.5" height="15" rx="2.7" fill="rgba(0,0,0,.14)"/>` +
+    `<circle cx="-11.7" cy="${-12.5 + dy}" r="2.7" fill="${a.piel}"/><circle cx="11.7" cy="${-12.5 + dy}" r="2.7" fill="${a.piel}"/>`;
+  s += `<circle cx="0" cy="${-39 + dy}" r="10.5" fill="${a.piel}"/>` +
+    `<path d="M-11 ${-39 + dy}q0 -12.5 11 -12.5q11 0 11 12.5q-3 -6.5 -11 -6.5q-8 0 -11 6.5z" fill="${a.pelo}"/>` +
+    `<circle cx="-7.5" cy="${-35 + dy}" r="2" fill="#fb7185" opacity=".35"/><circle cx="7.5" cy="${-35 + dy}" r="2" fill="#fb7185" opacity=".35"/>`;
+  s += pausa ? `<path d="M-6.2 ${-38 + dy}h4M2.2 ${-38 + dy}h4" stroke="#1e1b4b" stroke-width="1.6" stroke-linecap="round"/>`
+    : `<circle cx="-3.7" cy="${-38 + dy}" r="1.7" fill="#1e1b4b"/><circle cx="3.7" cy="${-38 + dy}" r="1.7" fill="#1e1b4b"/>`;
+  s += `<path d="M-3 ${-33.5 + dy}q3 2.4 6 0" stroke="#1e1b4b" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
+  if (modo === "taza") s += `<rect x="9.5" y="-17" width="6" height="6.5" rx="1.5" fill="#fff" stroke="#92400e" stroke-width="1.2"/><path d="M15.5 -15.5q2.5 0 2.5 2t-2.5 2" stroke="#92400e" stroke-width="1.1" fill="none"/>`;
+  if (pausa) s += `<text class="of-zz" x="10" y="${-50 + dy}" font-size="11" font-weight="800" fill="#6366f1">z</text>`;
+  return s;
 }
 
-function puesto(a, i) {
-  const [x, y] = PUESTOS[i];
-  const st = ESTADO[a.estado] || ESTADO.libre;
-  const [nx, ny] = iso(x + 0.75, y + 1.15);
-  let s = `<g class="of-puesto${sel === a.id ? " sel" : ""}" data-ag="${a.id}" role="button" tabindex="0" aria-label="${esc(a.nombre)}, ${esc(a.rol)}">`;
-  // alfombra del puesto (se ilumina al elegirlo)
-  s += `<polygon class="of-alfombra" points="${P(iso(x - 0.2, y - 0.6), iso(x + 1.7, y - 0.6), iso(x + 1.7, y + 1.5), iso(x - 0.2, y + 1.5))}" fill="${a.color}" opacity="${sel === a.id ? ".34" : ".12"}"/>`;
-  // silla y persona detrás del escritorio
-  s += caja(x + 0.5, y - 0.45, 0.5, 0.4, 7, 0, ["#334155", "#1e293b", "#475569"]);
-  s += persona(a, x + 0.75, y - 0.05);
-  // escritorio con pantalla
-  s += caja(x, y + 0.2, 1.5, 0.75, 14, 0, ["#d6b88c", "#b8966a", "#ead4b0"]);
-  s += caja(x + 0.35, y + 0.35, 0.8, 0.1, 13, 14, ["#0f172a", "#1e293b", "#334155"]);
-  const [mx, my] = iso(x + 0.75, y + 0.45, 21);
-  s += `<rect class="of-luz${a.estado === "trabajando" ? " on" : ""}" x="${mx - 13}" y="${my - 6}" width="26" height="9" rx="2" fill="${a.estado === "trabajando" ? "#38bdf8" : "#1e293b"}" opacity=".85"/>`;
-  s += `<text x="${mx}" y="${my + 1.5}" text-anchor="middle" font-size="7">${a.emoji}</text>`;
-  // globo de estado y nombre: van en una capa encima de todo para que nunca queden tapados
-  const [bx, by] = iso(x + 0.75, y - 0.05, 52);
-  const abre = `<g class="of-encima${sel === a.id ? " sel" : ""}" data-ag="${a.id}">`;
-  let g = abre + `<g class="of-globo"><rect x="${bx - 13}" y="${by - 13}" width="26" height="20" rx="10" fill="#fff" stroke="${st.c}" stroke-width="2"/><text x="${bx}" y="${by + 2}" text-anchor="middle" font-size="11">${st.b}</text></g>`;
-  g += "</g>";
-  const e = abre + `<g class="of-tag"><rect x="${nx - 30}" y="${ny - 2}" width="60" height="17" rx="8.5" fill="rgba(15,23,42,.82)"/><circle cx="${nx - 21}" cy="${ny + 6.5}" r="3.2" fill="${st.c}"/><text x="${nx + 3}" y="${ny + 10}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">${esc(a.nombre)}</text></g></g>`;
-  return [s + "</g>", g, e];
+function etiqueta(a, px, py, anim) {
+  const st = ESTADO[a.estado] || ESTADO.libre, on = sel === a.id, w = Math.round(a.nombre.length * 6 + 26);
+  return `<g class="of-encima${on ? " sel" : ""}" data-ag="${a.id}" transform="translate(${px} ${py})"><g ${anim}>
+    <g class="of-tag"><rect x="${-w / 2}" y="-9" width="${w}" height="17" rx="8.5" fill="${on ? "#4338ca" : "rgba(15,23,42,.86)"}"/>
+      <circle cx="${-w / 2 + 9}" cy="-0.5" r="3.3" fill="${st.c}"/>
+      <text x="7" y="3.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">${esc(a.nombre)}</text></g>
+    <g class="of-globo"><circle cx="${w / 2 + 9}" cy="-0.5" r="9.5" fill="#fff" stroke="${st.c}" stroke-width="2"/><text x="${w / 2 + 9}" y="3.3" text-anchor="middle" font-size="10">${st.b}</text></g>
+  </g></g>`;
 }
 
-function planta(x, y) {
-  const [px, py] = iso(x, y);
-  return caja(x - 0.18, y - 0.18, 0.36, 0.36, 9, 0, ["#b45309", "#92400e", "#d97706"]) +
-    `<circle cx="${px}" cy="${py - 18}" r="10" fill="#16a34a"/><circle cx="${px - 6}" cy="${py - 23}" r="7" fill="#22c55e"/><circle cx="${px + 6}" cy="${py - 22}" r="6" fill="#15803d"/>`;
+function escritorio(a, i, aqui) {
+  const [x, y] = PUESTOS[i], on = sel === a.id, trab = aqui && a.estado === "trabajando";
+  let s = `<g class="of-puesto${on ? " sel" : ""}" data-ag="${a.id}" role="button" tabindex="0" aria-label="${esc(a.nombre)}, ${esc(a.rol)}">`;
+  s += losa(x - 0.2, y - 0.75, 1.9, 2.0, 0.5, a.color, `class="of-alfombra" opacity="${on ? ".38" : ".14"}"`);
+  // silla (si el agente no está, queda corrida hacia atrás)
+  const sy = aqui ? y - 0.45 : y - 0.6;
+  s += caja(x + 0.5, sy, 0.5, 0.42, 6, 0, ["#334155", "#1e293b", "#475569"]) + caja(x + 0.5, sy - 0.1, 0.5, 0.1, 13, 6, ["#1e293b", "#0f172a", "#334155"]);
+  if (aqui) { const [px, py] = iso(x + 0.75, y - 0.05); s += `<g class="of-persona${trab ? " trab" : ""}" transform="translate(${px} ${py})">${persona(a, "escritorio")}</g>`; }
+  // escritorio blanco con pantalla, taza y planta
+  s += caja(x, y + 0.2, 1.5, 0.78, 14, 0, ["#e2e8f0", "#cbd5e1", "#f8fafc"]);
+  s += caja(x + 0.35, y + 0.36, 0.8, 0.08, 13, 14, ["#0f172a", "#1e293b", "#334155"]);
+  const [mx, my] = iso(x + 0.75, y + 0.44, 21);
+  s += `<rect class="of-luz${trab ? " on" : ""}" x="${mx - 13}" y="${my - 6}" width="26" height="9.5" rx="2" fill="${trab ? "#38bdf8" : aqui ? "#334155" : "#1e293b"}" opacity=".9"/>`;
+  s += `<text x="${mx}" y="${my + 2}" text-anchor="middle" font-size="7" opacity="${aqui ? 1 : .45}">${a.emoji}</text>`;
+  const [tx, ty] = iso(x + 1.28, y + 0.62, 14);
+  s += `<rect x="${tx - 2.5}" y="${ty - 5}" width="5" height="5" rx="1" fill="${a.color}"/>`;
+  return s + "</g>";
+}
+
+function planta(x, y, z = 0, g = 1) {
+  const [px, py] = iso(x, y, z);
+  return caja(x - 0.2, y - 0.2, 0.4, 0.4, 10, z, ["#e2e8f0", "#cbd5e1", "#f8fafc"]) +
+    `<circle cx="${px}" cy="${py - 21 * g}" r="${10 * g}" fill="#15803d"/><circle cx="${px - 5 * g}" cy="${py - 26 * g}" r="${7 * g}" fill="#22c55e"/><circle cx="${px + 5 * g}" cy="${py - 25 * g}" r="${6 * g}" fill="#16a34a"/>`;
+}
+const arbusto = (x, y, z) => { const [px, py] = iso(x, y, z); return `<circle cx="${px}" cy="${py - 6}" r="8" fill="#15803d"/><circle cx="${px - 2.5}" cy="${py - 8.5}" r="4.5" fill="#22c55e"/>`; };
+
+function jardin() {
+  let s = caja(9, 0.9, 4.3, 3.8, 7, 0, ["#a16207", "#854d0e", "#4ade80"]);
+  s += `<g transform="${M_PISO}"><rect x="9.25" y="1.15" width="3.8" height="3.3" rx=".3" fill="#45c46f"/>`;
+  for (let k = 0; k < 4; k++) s += `<rect x="9.25" y="${1.15 + k * 0.85}" width="3.8" height=".42" fill="#4fd37c"/>`;
+  s += `</g>`;
+  // el piso del jardín está a 7 px: lo subimos moviendo el grupo
+  s = s.replace(`<g transform="${M_PISO}">`, `<g transform="translate(0 -7) ${M_PISO}">`);
+  const [ex, ey] = iso(12.25, 3.75, 7);
+  s += `<ellipse cx="${ex}" cy="${ey}" rx="17" ry="7.5" fill="#7dd3fc" stroke="#38bdf8" stroke-width="2"/><ellipse cx="${ex - 4}" cy="${ey - 1.5}" rx="5" ry="1.8" fill="#e0f2fe" opacity=".8"/>`;
+  for (const [fx, fy, c] of [[9.6, 2.6, "#f472b6"], [9.9, 3.1, "#facc15"], [12.8, 1.8, "#fb7185"], [10.4, 4.2, "#a78bfa"]]) {
+    const [px, py] = iso(fx, fy, 7); s += `<circle cx="${px}" cy="${py - 1}" r="2" fill="${c}"/>`;
+  }
+  return s;
+}
+function arbol() {
+  const [cx, cy] = iso(11.1, 2.6, 7 + 26);
+  return caja(10.96, 2.46, 0.28, 0.28, 26, 7, ["#92400e", "#78350f", "#a16207"]) +
+    `<circle cx="${cx}" cy="${cy - 14}" r="24" fill="#166534"/><circle cx="${cx - 2}" cy="${cy - 17}" r="21" fill="#15803d"/>` +
+    `<circle cx="${cx - 8}" cy="${cy - 24}" r="12" fill="#22c55e"/><circle cx="${cx + 9}" cy="${cy - 10}" r="9" fill="#16a34a"/><circle cx="${cx - 11}" cy="${cy - 28}" r="5" fill="#4ade80"/>`;
+}
+const banca = (x, y, w, d, z) => caja(x, y, w, d, 4, z + 3, ["#b45309", "#92400e", "#d97706"]) + caja(x + 0.05, y + 0.05, 0.08, 0.08, 3, z, ["#334155", "#1e293b", "#475569"]) + caja(x + w - 0.13, y + d - 0.13, 0.08, 0.08, 3, z, ["#334155", "#1e293b", "#475569"]);
+
+function pingpong(jugando) {
+  let s = "";
+  for (const [lx, ly] of [[6.3, 7.1], [8.0, 7.1], [6.3, 7.8], [8.0, 7.8]]) s += caja(lx, ly, 0.08, 0.08, 7.5, 0, ["#334155", "#1e293b", "#475569"]);
+  s += caja(6.2, 7.0, 2.0, 1.0, 1.5, 7.5, ["#1e3a8a", "#1e40af", "#2563eb"]);
+  s += `<polyline points="${P(iso(6.2, 7.5, 9), iso(8.2, 7.5, 9))}" stroke="#fff" stroke-width="1" fill="none"/>`;
+  s += `<polygon points="${P(iso(7.2, 7.0, 9), iso(7.2, 8.0, 9), iso(7.2, 8.0, 13.5), iso(7.2, 7.0, 13.5))}" fill="rgba(255,255,255,.75)" stroke="#e2e8f0" stroke-width=".6"/>`;
+  if (jugando) {
+    const a = iso(6.5, 7.5, 16), m = iso(7.2, 7.5, 26), b = iso(7.9, 7.5, 16);
+    s += `<circle r="2.4" fill="#fb923c"><animate attributeName="cx" values="${a[0]};${m[0]};${b[0]};${m[0]};${a[0]}" dur="1.3s" repeatCount="indefinite"/>` +
+      `<animate attributeName="cy" values="${a[1]};${m[1]};${b[1]};${m[1]};${a[1]}" dur="1.3s" repeatCount="indefinite"/></circle>`;
+  }
+  return s;
+}
+
+function sala() {
+  const sofa = ["#4f46e5", "#3730a3", "#6366f1"], asiento = ["#6366f1", "#4f46e5", "#818cf8"];
+  return caja(0.75, 7.0, 3.6, 0.38, 15, 0, sofa) + caja(0.75, 7.38, 3.6, 0.78, 6, 0, asiento) +
+    caja(0.55, 7.0, 0.24, 1.16, 10, 0, sofa) + caja(4.35, 7.0, 0.24, 1.16, 10, 0, sofa) +
+    caja(1.1, 7.42, 0.6, 0.18, 6, 6, ["#a5b4fc", "#818cf8", "#c7d2fe"]) + caja(3.4, 7.42, 0.6, 0.18, 6, 6, ["#f9a8d4", "#f472b6", "#fbcfe8"]);
+}
+function mesita() {
+  const [px, py] = iso(2.5, 8.85, 6);
+  return caja(1.8, 8.55, 1.4, 0.62, 6, 0, ["#d6b88c", "#b8966a", "#ead4b0"]) + `<text x="${px}" y="${py - 1}" text-anchor="middle" font-size="9">📚☕</text>`;
+}
+function cafeteria() {
+  const [px, py] = iso(12.6, 7.1, 15);
+  return caja(10.2, 6.8, 3.4, 0.62, 15, 0, ["#92400e", "#78350f", "#e7e5e4"]) +
+    caja(10.45, 6.86, 0.55, 0.42, 11, 15, ["#334155", "#1e293b", "#475569"]) +
+    `<circle cx="${iso(10.72, 7.2, 22)[0]}" cy="${iso(10.72, 7.2, 22)[1]}" r="1.6" fill="#ef4444"/>` +
+    `<text x="${px}" y="${py - 2}" text-anchor="middle" font-size="9">🥐 🍩 ☕</text>`;
+}
+const bidon = () => caja(8.75, 4.35, 0.42, 0.42, 16, 0, ["#e2e8f0", "#cbd5e1", "#f1f5f9"]) + caja(8.8, 4.4, 0.32, 0.32, 9, 16, ["#7dd3fc", "#38bdf8", "#bae6fd"]);
+
+function paredes(noche) {
+  let s = `<polygon points="${P(iso(0, 0), iso(0, 0, H), iso(W, 0, H), iso(W, 0))}" fill="${noche ? "#2b2760" : "#e9ecf6"}"/>`;
+  s += `<polygon points="${P(iso(0, 0), iso(0, 0, H), iso(0, D, H), iso(0, D))}" fill="${noche ? "#221f52" : "#dde1f0"}"/>`;
+  // zócalos y borde superior
+  s += `<polygon points="${P(iso(0, 0), iso(0, 0, 5), iso(W, 0, 5), iso(W, 0))}" fill="#94a3b8"/><polygon points="${P(iso(0, 0), iso(0, 0, 5), iso(0, D, 5), iso(0, D))}" fill="#7c8aa3"/>`;
+  s += `<polygon points="${P(iso(0, 0, H), iso(W, 0, H), iso(W, 0, H + 4), iso(0, 0, H + 4))}" fill="#475569"/><polygon points="${P(iso(0, 0, H), iso(0, D, H), iso(0, D, H + 4), iso(0, 0, H + 4))}" fill="#334155"/>`;
+  const cielo = noche ? "#0b1026" : "url(#of-cielo)", edif = noche ? "#1e1b4b" : "#a5b4fc", luz = noche ? "#fde68a" : "#e0e7ff";
+  const ventana = (x0, ancho) => {
+    let v = `<rect x="${x0}" y="20" width="${ancho}" height="54" fill="${cielo}"/>`;
+    for (let k = 0; k < ancho / 0.4; k++) {
+      const bx = x0 + 0.05 + k * 0.4, alto = 10 + ((k * 37 + Math.round(x0 * 10)) % 23);
+      v += `<rect x="${bx}" y="20" width=".32" height="${alto}" fill="${edif}"/>`;
+      if (noche && k % 2) v += `<rect x="${bx + 0.1}" y="${20 + alto - 6}" width=".08" height="2.5" fill="${luz}"/>`;
+    }
+    for (let k = 1; k < ancho / 1.3; k++) v += `<line x1="${x0 + k * 1.3}" y1="20" x2="${x0 + k * 1.3}" y2="74" stroke="#fff" stroke-width="2" ${NS}/>`;
+    return v + `<rect x="${x0}" y="20" width="${ancho}" height="54" fill="none" stroke="#fff" stroke-width="3" ${NS}/>`;
+  };
+  s += `<g transform="${M_FONDO}">${ventana(0.9, 2.6)}${ventana(4.1, 2.6)}${ventana(9.4, 4.0)}<rect x="6.95" y="36" width="2.3" height="26" rx=".1" fill="#1e1b4b"/></g>`;
+  const [lx, ly] = iso(8.1, 0, 52);
+  s += `<text transform="matrix(1 .5 0 1 ${lx} ${ly})" text-anchor="middle" font-size="6.6" font-weight="800" fill="#fff" letter-spacing=".4">MI OFICINA</text>`;
+  s += `<text transform="matrix(1 .5 0 1 ${lx} ${ly + 9})" text-anchor="middle" font-size="6.6" font-weight="800" fill="#a5b4fc">IA ✦</text>`;
+  // pared izquierda: pizarra con el avance real y ventana de la sala
+  const tareas = of.agentes.flatMap((a) => a.tareas);
+  const n = (e) => tareas.filter((t) => t.estado === e).length;
+  s += `<g transform="${M_IZQ}"><rect x="1.2" y="24" width="3.8" height="40" fill="#fff" stroke="#94a3b8" stroke-width="2" ${NS}/>${ventana(6.0, 3.4)}</g>`;
+  const linea = (y, z, txt, c) => { const [px, py] = iso(0, y, z); return `<text transform="matrix(1 -.5 0 1 ${px} ${py})" font-size="6.6" font-weight="700" fill="${c}">${txt}</text>`; };
+  s += linea(4.7, 56, "📋 Tablero", "#1e1b4b") + linea(2.6, 29, `✓ ${n("hecha")}`, "#64748b") + linea(4.7, 45, `Por hacer: ${n("pendiente")}`, "#2563eb") +
+    linea(4.7, 37, `Trabajando: ${n("en_curso")}`, "#16a34a") + linea(4.7, 29, `Revisar: ${n("revision")}`, "#b45309");
+  return s;
 }
 
 function svgOficina() {
-  const W = 11, D = 8;
-  const noche = new Date().getHours() >= 19 || new Date().getHours() < 6;
-  let s = `<svg class="of-svg" viewBox="66 -36 436 300" role="img" aria-label="Tu oficina con 8 agentes">`;
-  // paredes
-  s += `<polygon points="${P(iso(0, 0), iso(0, 0, 70), iso(W, 0, 70), iso(W, 0))}" fill="${noche ? "#312e81" : "#e0e7ff"}"/>`;
-  s += `<polygon points="${P(iso(0, 0), iso(0, 0, 70), iso(0, D, 70), iso(0, D))}" fill="${noche ? "#1e1b4b" : "#c7d2fe"}"/>`;
-  // ventanas
-  for (const x of [1.5, 4.2, 6.9]) {
-    s += `<polygon points="${P(iso(x, 0, 24), iso(x, 0, 58), iso(x + 1.8, 0, 58), iso(x + 1.8, 0, 24))}" fill="${noche ? "#0b1026" : "#bae6fd"}" stroke="#fff" stroke-width="2"/>`;
-    if (noche) s += `<circle cx="${iso(x + 0.6, 0, 48)[0]}" cy="${iso(x + 0.6, 0, 48)[1]}" r="1.4" fill="#fde68a"/>`;
+  const hora = new Date().getHours(), noche = hora >= 19 || hora < 6;
+  let s = `<svg class="of-svg" viewBox="18 -50 552 378" role="img" aria-label="Tu oficina con ${of.agentes.length} agentes">
+    <defs><linearGradient id="of-cielo" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e0f2fe"/><stop offset="1" stop-color="#7dd3fc"/></linearGradient>
+      <linearGradient id="of-luz-cuerpo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient></defs>`;
+  s += paredes(noche);
+  // piso: baldosas, zona de madera, alfombra de la sala y piso del café
+  s += losa(0, 0, W, D, 0, noche ? "#3b3664" : "#f3f4f8");
+  s += `<g transform="${M_PISO}">`;
+  for (let i = 1; i < W; i++) s += `<line x1="${i}" y1="0" x2="${i}" y2="${D}" stroke="${noche ? "#4c4680" : "#e3e5ee"}" ${NS}/>`;
+  for (let j = 1; j < D; j++) s += `<line x1="0" y1="${j}" x2="${W}" y2="${j}" stroke="${noche ? "#4c4680" : "#e3e5ee"}" ${NS}/>`;
+  s += `<rect x="0.25" y="0.15" width="8.35" height="4.95" fill="${noche ? "#8a5a33" : "#c98f57"}"/>`;
+  for (let k = 1; k < 12; k++) {
+    const py = 0.15 + k * 0.41;
+    s += `<line x1="0.25" y1="${py}" x2="8.6" y2="${py}" stroke="${noche ? "#6f4626" : "#b27a45"}" ${NS}/>`;
+    for (let q = (k % 3) * 0.9 + 0.6; q < 8.5; q += 2.7) s += `<line x1="${q}" y1="${py - 0.41}" x2="${q}" y2="${py}" stroke="${noche ? "#6f4626" : "#b27a45"}" ${NS}/>`;
   }
-  // pizarra en la pared izquierda
-  s += `<polygon points="${P(iso(0, 1.4, 22), iso(0, 1.4, 54), iso(0, 4.6, 54), iso(0, 4.6, 22))}" fill="#fff" stroke="#94a3b8" stroke-width="2"/>`;
-  s += `<text x="${iso(0, 3, 38)[0]}" y="${iso(0, 3, 38)[1]}" text-anchor="middle" font-size="13">🎯📈</text>`;
-  // piso
-  s += `<polygon points="${P(iso(0, 0), iso(W, 0), iso(W, D), iso(0, D))}" fill="${noche ? "#3f3a6b" : "#f1f0ff"}"/>`;
-  for (let i = 1; i < W; i++) s += `<line x1="${iso(i, 0)[0]}" y1="${iso(i, 0)[1]}" x2="${iso(i, D)[0]}" y2="${iso(i, D)[1]}" stroke="${noche ? "#4c4680" : "#e2e0fb"}"/>`;
-  for (let j = 1; j < D; j++) s += `<line x1="${iso(0, j)[0]}" y1="${iso(0, j)[1]}" x2="${iso(W, j)[0]}" y2="${iso(W, j)[1]}" stroke="${noche ? "#4c4680" : "#e2e0fb"}"/>`;
-  // bordes del piso
-  s += `<polygon points="${P(iso(0, D), iso(W, D), iso(W, D, -8), iso(0, D, -8))}" fill="#6d5bd0"/><polygon points="${P(iso(W, 0), iso(W, D), iso(W, D, -8), iso(W, 0, -8))}" fill="#5443b8"/>`;
-  // objetos ordenados por profundidad
-  const obj = [];
-  const globos = [], nombres = [];
-  of.agentes.forEach((a, i) => { const [cuerpo, globo, nombre] = puesto(a, i); obj.push([PUESTOS[i][0] + PUESTOS[i][1] + 1, cuerpo]); globos.push(globo); nombres.push(nombre); });
-  obj.push([0.6 + 7.4, planta(0.6, 7.4)], [10.5 + 0.5, planta(10.5, 0.5)], [10.5 + 3.4, planta(10.5, 3.4)]);
-  obj.push([5.5 + 3.5, caja(4.6, 3.35, 1.8, 0.35, 6, 0, ["#a5b4fc", "#818cf8", "#c7d2fe"])]); // mesa central
-  const [cx, cy] = iso(5.5, 3.5, 10);
-  obj.push([9.3, `<text x="${cx}" y="${cy}" text-anchor="middle" font-size="10">☕🥐</text>`]);
+  s += `<rect x="0.45" y="6.75" width="4.5" height="2.95" rx=".35" fill="${noche ? "#4338ca" : "#c7d2fe"}"/><rect x="0.65" y="6.95" width="4.1" height="2.55" rx=".25" fill="none" stroke="#a5b4fc" stroke-width="1.5" ${NS}/>`;
+  s += `<rect x="9.8" y="6.35" width="4.05" height="3.5" fill="${noche ? "#57534e" : "#e7e5e4"}"/>`;
+  s += `<rect x="5.6" y="6.6" width="3.2" height="1.8" rx=".2" fill="${noche ? "#1e3a8a" : "#dbeafe"}" opacity=".8"/>`;
+  s += `</g>`;
+  s += `<polygon points="${P(iso(0, D), iso(W, D), iso(W, D, -10), iso(0, D, -10))}" fill="#6d5bd0"/><polygon points="${P(iso(W, 0), iso(W, D), iso(W, D, -10), iso(W, 0, -10))}" fill="#5443b8"/>`;
+
+  // agentes: cada uno a su zona según el estado
+  // el ping-pong solo se usa si hay al menos dos agentes libres para jugar
+  const nLibres = of.agentes.filter((a) => a.estado === "libre").length;
+  const libres = { revision: LUGARES.revision.slice(), libre: LUGARES.libre.filter((l) => nLibres >= 2 || l[3] !== "ping"), pausa: LUGARES.pausa.slice() };
+  const obj = [], tags = [];
+  let jugadores = 0;
+  of.agentes.forEach((a, i) => {
+    const pool = libres[a.estado];
+    const lugar = pool && pool.length ? pool.shift() : null;
+    obj.push([PUESTOS[i][0] + PUESTOS[i][1] + 1, escritorio(a, i, !lugar)]);
+    if (!lugar) { const [px, py] = iso(PUESTOS[i][0] + 0.75, PUESTOS[i][1] - 0.05); tags.push(etiqueta(a, px, py - 56, "")); return; }
+    const [x, y, z, mov] = lugar;
+    if (mov === "ping") jugadores++;
+    const modo = mov === "sofa" ? "sofa" : mov === "taza" ? "taza" : "parado";
+    const anim = mov === "pasea" ? `class="of-pasea" style="--dx:${i % 2 ? 14 : -14}px;--dy:${i % 2 ? 7 : 7}px;--t:${3.4 + (i % 3) * 0.7}s;--del:-${i * 0.6}s"`
+      : mov === "ping" ? `class="of-pasea" style="--dx:-5px;--dy:2.5px;--t:.65s;--del:-${i * 0.3}s"` : "";
+    const [px, py] = iso(x, y, z);
+    const aro = sel === a.id ? `<ellipse cx="0" cy="2" rx="16" ry="6.5" fill="none" stroke="${a.color}" stroke-width="2.5"/>` : "";
+    obj.push([x + y + 0.5, `<g class="of-puesto${sel === a.id ? " sel" : ""}" data-ag="${a.id}" role="button" tabindex="0" aria-label="${esc(a.nombre)}, ${esc(a.rol)}">
+      <g transform="translate(${px} ${py})"><g ${anim}><g class="of-persona${a.estado === "pausa" ? " zz" : ""}">${aro}${persona(a, modo)}</g></g></g></g>`]);
+    tags.push(etiqueta(a, px, py - (modo === "sofa" ? 54 : 62), anim));
+  });
+
+  // muebles ordenados por profundidad
+  obj.push([10.2, jardin()], [13.9, arbol()], [10.4 + 4.0, banca(9.8, 4.05, 1.3, 0.38, 7)], [12.8 + 2.0, banca(12.75, 1.5, 0.38, 1.2, 7)]);
+  for (const [bx, by] of [[9.55, 1.35], [12.85, 1.15], [12.95, 4.35], [9.5, 3.6]]) obj.push([bx + by, arbusto(bx, by, 7)]);
+  obj.push([8.5, sala()], [11.2, mesita()], [14.8, pingpong(jugadores >= 2)], [17.7, cafeteria()], [9.2, bidon()]);
+  obj.push([9.8, planta(0.4, 9.4, 0, 1.15)], [9.1, planta(8.7, 0.4)], [14.0, planta(13.6, 0.4, 0, 1.1)], [19.2, planta(13.6, 5.6)], [23.4, planta(13.6, 9.6)], [15.3, planta(5.3, 10 - 0.4)]);
   obj.sort((p, q) => p[0] - q[0]).forEach(([, o]) => { s += o; });
-  return s + globos.join("") + nombres.join("") + "</svg>";
+
+  // baranda de vidrio al frente y a la derecha
+  const vidrio = (pts) => `<polygon points="${P(...pts)}" fill="rgba(186,230,253,.2)" stroke="rgba(148,163,184,.55)" stroke-width="1"/>`;
+  s += vidrio([iso(0, D), iso(W, D), iso(W, D, 20), iso(0, D, 20)]) + vidrio([iso(W, 0), iso(W, D), iso(W, D, 20), iso(W, 0, 20)]);
+  s += `<polyline points="${P(iso(0, D, 20), iso(W, D, 20), iso(W, 0, 20))}" fill="none" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>`;
+  for (let k = 0; k <= W; k += 2) s += `<line x1="${iso(k, D)[0]}" y1="${iso(k, D)[1]}" x2="${iso(k, D, 20)[0]}" y2="${iso(k, D, 20)[1]}" stroke="#334155" stroke-width="1.6"/>`;
+  for (let k = 0; k < D; k += 2) s += `<line x1="${iso(W, k)[0]}" y1="${iso(W, k)[1]}" x2="${iso(W, k, 20)[0]}" y2="${iso(W, k, 20)[1]}" stroke="#334155" stroke-width="1.6"/>`;
+  if (noche) s += `<rect x="18" y="-50" width="552" height="378" fill="#0b1026" opacity=".18" pointer-events="none"/>`;
+  return s + tags.join("") + "</svg>";
 }
 
 // ---------------------------------------------------------------- vistas
@@ -180,15 +326,23 @@ function pintar() {
   $$("#of-n-rev, #of-n-rev-cel").forEach((el) => { el.textContent = r.para_revisar || ""; });
   $$("#of-tabs [data-t], #of-nav [data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
   const v = { oficina: vistaOficina, revisar: vistaRevisar, tablero: vistaTablero, ayuda: vistaAyuda }[tab] || vistaOficina;
+  const sc = $(".of-scroll"), izq = sc ? sc.scrollLeft : null;
   $("#of-cuerpo").innerHTML = v();
+  const nuevo = $(".of-scroll");
+  if (nuevo && nuevo.scrollWidth > nuevo.clientWidth) nuevo.scrollLeft = izq !== null ? izq : (nuevo.scrollWidth - nuevo.clientWidth) / 2;
 }
 
 function vistaOficina() {
   const a = agente(sel);
   const fila = of.agentes.map((x) => `<button class="of-mini${x.id === sel ? " on" : ""}" data-ag="${x.id}" title="${esc(x.nombre)} · ${esc(x.rol)}">
       <span class="of-cara" style="--c:${x.color}">${x.emoji}<i style="background:${(ESTADO[x.estado] || ESTADO.libre).c}"></i></span><small>${esc(x.nombre)}</small></button>`).join("");
-  return `<div class="card of-mapa">${svgOficina()}
-      <a class="btn of-todos" href="${urlClaude(PROMPT_TODOS)}" target="_blank" rel="noopener">▶ Poner a trabajar a toda la oficina</a></div>
+  const cuenta = (e) => of.agentes.filter((x) => x.estado === e).length;
+  const leyenda = [["⌨️", "Escritorio", ["trabajando o con encargos", "trabajando o con encargos"], cuenta("trabajando") + cuenta("encargos") + cuenta("alerta")],
+    ["☕", "Café", ["espera tu revisión", "esperan tu revisión"], cuenta("revision")], ["🌳", "Jardín y ping-pong", ["libre", "libres"], cuenta("libre")], ["🛋️", "Sofá", ["en pausa", "en pausa"], cuenta("pausa")]]
+    .map(([e, z, [t1, t2], n]) => [e, z, n === 1 ? t1 : t2, n]).map(([e, z, t, n]) => `<span class="of-zona${n ? "" : " vacia"}"><b>${e} ${z}</b><small>${n} ${t}</small></span>`).join("");
+  return `<div class="card of-mapa"><div class="of-scroll">${svgOficina()}</div>
+      <div class="of-pie"><div class="of-leyenda">${leyenda}</div>
+      <a class="btn of-todos" href="${urlClaude(PROMPT_TODOS)}" target="_blank" rel="noopener">▶ Poner a trabajar a toda la oficina</a></div></div>
     <div class="of-fila">${fila}</div>
     ${panelAgente(a)}`;
 }
