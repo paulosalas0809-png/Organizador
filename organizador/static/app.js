@@ -1248,14 +1248,13 @@ function irA(vista) {
   guardar("vista", vista);
   window.scrollTo({ top: 0 });
   if (vista === "estudio" || vista === "cursos") { pintarEstudios(); cargarEstudio(); }
-  if (vista === "ciudad" && window.cargarCiudad) cargarCiudad();
 }
 ["#tabs", "#nav"].forEach((sel) => $(sel).addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (b) irA(b.dataset.vista);
 }));
 
-$$(".js-recargar").forEach((b) => b.onclick = () => { toast("Actualizando…"); cargar(true); if (["estudio", "cursos"].includes(leer("vista", "hoy"))) cargarEstudio(); if (leer("vista", "hoy") === "ciudad" && window.cargarCiudad) cargarCiudad(); });
+$$(".js-recargar").forEach((b) => b.onclick = () => { toast("Actualizando…"); cargar(true); if (["estudio", "cursos"].includes(leer("vista", "hoy"))) cargarEstudio(); });
 
 // ---------------------------------------------------------------- inicio
 
@@ -1263,6 +1262,6 @@ chat = leer("chat-" + hoyClave(), []);
 pintarVozSalida();
 botonPomo("empezar");
 pintarReloj();
-irA(leer("vista", "hoy"));
+irA(leer("vista", "hoy") === "ciudad" ? "hoy" : leer("vista", "hoy"));
 if (!["estudio", "cursos"].includes(leer("vista", "hoy"))) cargarEstudio();
 cargar();

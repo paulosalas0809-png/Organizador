@@ -1,0 +1,16 @@
+{
+  "name": "Mi Ciudad · Hábitos",
+  "short_name": "Mi Ciudad",
+  "description": "Hábitos, misiones y una ciudad que crece contigo",
+  "start_url": "/ciudad",
+  "scope": "/ciudad",
+  "display": "standalone",
+  "background_color": "#064e3b",
+  "theme_color": "#065f46",
+  "lang": "es",
+  "icons": [
+    { "src": "/static/ciudad/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/static/ciudad/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/ciudad/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

@@ -149,7 +149,7 @@ def requiere_login(f):
         if not session.get("ok"):
             if request.path.startswith("/api/"):
                 return jsonify(error="Sesión cerrada, vuelve a entrar."), 401
-            return redirect(url_for("login"))
+            return redirect(url_for("ciudad_entrar" if request.path.startswith("/ciudad") else "login"))
         try:
             return f(*a, **kw)
         except PermissionError:
@@ -196,6 +196,46 @@ def login():
             return redirect(url_for("inicio"))
         error = "Contraseña incorrecta."
     return render_template("entrar.html", error=error)
+
+
+# ---------------------------------------------------------------- Mi Ciudad (app aparte, misma contraseña)
+
+APP_CIUDAD = {"titulo": "Mi Ciudad", "lema": "Hábitos, misiones y una ciudad que crece contigo", "icono": "ciudad/icono.svg",
+              "manifest": "/ciudad/manifest.webmanifest", "color": "#065f46", "clase": "mc", "css": "ciudad/app.css"}
+
+
+@app.route("/ciudad/entrar", methods=["GET", "POST"])
+def ciudad_entrar():
+    clave = os.getenv("APP_PASSWORD", "").strip()
+    error = None
+    if not clave:
+        error = "Falta configurar APP_PASSWORD en el servidor."
+    elif request.method == "POST":
+        if hmac.compare_digest(request.form.get("clave", "").strip(), clave):
+            session.permanent = True
+            session["ok"] = True
+            return redirect(url_for("ciudad"))
+        error = "Contraseña incorrecta."
+    return render_template("entrar.html", error=error, app_info=APP_CIUDAD)
+
+
+@app.route("/ciudad")
+@requiere_login
+def ciudad():
+    return render_template("ciudad.html")
+
+
+@app.route("/ciudad/salir")
+def ciudad_salir():
+    session.clear()
+    return redirect(url_for("ciudad_entrar"))
+
+
+@app.route("/ciudad/manifest.webmanifest")
+def ciudad_manifest():
+    r = app.send_static_file("ciudad/manifest.webmanifest")
+    r.mimetype = "application/manifest+json"
+    return r
 
 
 @app.route("/salir")

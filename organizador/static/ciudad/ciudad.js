@@ -1,6 +1,6 @@
 "use strict";
 // «Mi ciudad»: hábitos, misiones, logros, tienda, aprende hoy y la ciudad que crece con tu XP.
-// Usa las utilidades de app.js: $, $$, esc, api, toast, guardar, leer, ico.
+// Usa las utilidades de base.js: $, $$, esc, api, toast, guardar, leer, ico.
 
 let juego = leer("juego", null);
 let cdTab = leer("cd-tab", "ciudad");
@@ -72,10 +72,10 @@ function mostrarFiesta() {
 function pintarCiudad() {
   if (!juego) return;
   const pend = juego.habitos.filter((h) => !h.archivado && h.toca_hoy && !h.hecho_hoy).length;
-  $("#nav-ciudad").textContent = pend || "";
+  $$("#nav-ciudad, #nav-ciudad-cel").forEach((el) => { el.textContent = pend || ""; });
   $("#cd-sub").textContent = `Nivel ${juego.nivel} · ${juego.xp_hoy} XP hoy`;
   pintarStats();
-  $$("#cd-tabs .chip").forEach((b) => b.classList.toggle("on", b.dataset.t === cdTab));
+  $$("#cd-tabs [data-t], #cd-nav [data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === cdTab));
   const vistas = { ciudad: vistaMapa, habitos: vistaHabitos, misiones: vistaMisiones, logros: vistaLogros, tienda: vistaTienda, aprende: vistaAprende };
   $("#cd-cuerpo").innerHTML = (vistas[cdTab] || vistaMapa)();
 }
@@ -518,12 +518,16 @@ function vistaAprende() {
 
 // ---------------------------------------------------------------- eventos
 
-$("#cd-tabs").addEventListener("click", (e) => {
+["#cd-tabs", "#cd-nav"].forEach((sel) => $(sel) && $(sel).addEventListener("click", (e) => {
   const b = e.target.closest("[data-t]");
   if (!b) return;
   cdTab = b.dataset.t; guardar("cd-tab", cdTab);
   pintarCiudad();
-});
+  window.scrollTo({ top: 0 });
+}));
+if ($("#mc-recargar")) $("#mc-recargar").onclick = () => { toast("Actualizando…"); cargarCiudad(); };
+// al volver a la app (por ejemplo, al día siguiente) se actualiza sola
+document.addEventListener("visibilitychange", () => { if (!document.hidden) cargarCiudad(); });
 
 $("#cd-cuerpo").addEventListener("click", async (e) => {
   const lote = e.target.closest(".cd-lote");

@@ -12,8 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=17">
-  <link rel="stylesheet" href="{{ url_for('static', filename='ciudad.css') }}?v=17">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=18">
 </head>
 <body>
 
@@ -54,7 +53,6 @@
   <symbol id="i-libro" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
   <symbol id="i-birrete" viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5M22 10v6"/></symbol>
   <symbol id="i-candado" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
-  <symbol id="i-ciudad" viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l6-4v17M19 21V11l-8-3M8 10v.01M8 13v.01M8 16v.01M14 13v.01M14 16v.01M16.5 13v.01M16.5 16v.01"/></symbol>
   <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
   <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#grad-marca)" stroke="none"/><path d="M9.5 16.5l4.2 4.2 8.8-9.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
@@ -71,7 +69,6 @@
       <button data-vista="agente"><svg class="ic"><use href="#i-chispa"/></svg>Orga, tu agente</button>
       <div class="grupo">Organización</div>
       <button data-vista="metas"><svg class="ic"><use href="#i-meta"/></svg>Metas</button>
-      <button data-vista="ciudad"><svg class="ic"><use href="#i-ciudad"/></svg>Mi ciudad<i class="conteo" id="nav-ciudad"></i></button>
       <button data-vista="tareas"><svg class="ic"><use href="#i-tareas"/></svg>Tareas<i class="conteo" id="nav-tareas"></i></button>
       <button data-vista="estudio"><svg class="ic"><use href="#i-libro"/></svg>Estudio<i class="conteo" id="nav-estudio"></i></button>
       <button data-vista="cursos"><svg class="ic"><use href="#i-birrete"/></svg>Estudio de cursos<i class="conteo" id="nav-cursos"></i></button>
@@ -338,23 +335,6 @@
         </div>
       </section>
 
-      <!-- ============ MI CIUDAD ============ -->
-      <section class="vista ciudad" data-vista="ciudad">
-        <div class="page-head">
-          <div><p class="eyebrow" id="cd-sub">&nbsp;</p><h1>Mi ciudad</h1></div>
-        </div>
-        <div class="card cd-stats" id="cd-stats"></div>
-        <div class="filtros cd-tabs" id="cd-tabs" role="group" aria-label="Partes de Mi ciudad">
-          <button class="chip on" data-t="ciudad">Ciudad</button>
-          <button class="chip" data-t="habitos">Hábitos</button>
-          <button class="chip" data-t="misiones">Misiones</button>
-          <button class="chip" data-t="logros">Logros y rachas</button>
-          <button class="chip" data-t="tienda">Tienda</button>
-          <button class="chip" data-t="aprende">Aprende hoy</button>
-        </div>
-        <div class="cd-cuerpo" id="cd-cuerpo"></div>
-      </section>
-
       <!-- ============ ENFOQUE ============ -->
       <section class="vista estrecha" data-vista="enfoque">
         <div class="page-head">
@@ -406,7 +386,6 @@
   <button data-vista="agente"><svg class="ic"><use href="#i-chispa"/></svg>Orga</button>
   <button data-vista="metas"><svg class="ic"><use href="#i-meta"/></svg>Metas</button>
   <button data-vista="tareas"><svg class="ic"><use href="#i-tareas"/></svg>Tareas</button>
-  <button data-vista="ciudad"><svg class="ic"><use href="#i-ciudad"/></svg>Ciudad</button>
   <button data-vista="estudio"><svg class="ic"><use href="#i-libro"/></svg>Estudio</button>
   <button data-vista="cursos"><svg class="ic"><use href="#i-birrete"/></svg>Cursos</button>
   <button data-vista="enfoque"><svg class="ic"><use href="#i-reloj"/></svg>Enfoque</button>
@@ -430,9 +409,6 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
-<div class="pops" id="pops" aria-hidden="true"></div>
-<div class="fiesta" id="fiesta" role="status" hidden></div>
-<script src="{{ url_for('static', filename='app.js') }}?v=17"></script>
-<script src="{{ url_for('static', filename='ciudad.js') }}?v=17"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=18"></script>
 </body>
 </html>

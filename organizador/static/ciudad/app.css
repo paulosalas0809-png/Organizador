@@ -1,0 +1,60 @@
+/* «Mi Ciudad» como app propia: tema verde, encabezado y barra inferior en el celular */
+body.mc {
+  --brand: #10b981; --brand-fuerte: #047857; --brand-soft: rgba(16, 185, 129, .18);
+  --oscuro: #064e3b; --glass: rgba(255, 255, 255, .86); --glass-2: rgba(255, 255, 255, .62); --campo: rgba(255, 255, 255, .8);
+  min-height: 100vh;
+}
+html:has(body.mc) { background: #064e3b; }
+body.mc::before {
+  background:
+    radial-gradient(900px 600px at 10% -10%, rgba(110, 231, 183, .35), transparent 60%),
+    radial-gradient(800px 700px at 100% 10%, rgba(250, 204, 21, .16), transparent 60%),
+    radial-gradient(900px 700px at 50% 110%, rgba(52, 211, 153, .3), transparent 60%),
+    linear-gradient(150deg, #053b2c 0%, #065f46 45%, #0b7a5a 80%, #0d8a66 100%);
+}
+.mc-top {
+  max-width: 1100px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 18px 6px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.mc-marca { display: flex; align-items: center; gap: 10px; color: #ecfdf5; min-width: 0; }
+.mc-marca img { border-radius: 11px; box-shadow: 0 6px 16px rgba(0, 0, 0, .2); flex: none; }
+.mc-marca div { display: grid; min-width: 0; }
+.mc-marca strong { font-size: 19px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.mc-marca span { font-size: 12.5px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-acciones { display: flex; gap: 8px; }
+.mc-acciones .icon-btn { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .22); color: #ecfdf5; border-radius: 50%; }
+.mc-acciones .icon-btn:hover { background: rgba(255, 255, 255, .26); color: #fff; }
+.mc-main { max-width: 1100px; margin: 0 auto; padding: 10px 18px 40px; display: flex; flex-direction: column; gap: 14px; }
+.mc .cd-tabs .chip { background: rgba(255, 255, 255, .16); color: #ecfdf5; border-color: rgba(255, 255, 255, .22); display: inline-flex; gap: 6px; align-items: center; }
+.mc .cd-tabs .chip.on { background: #fff; color: var(--oscuro); border-color: #fff; }
+.mc-conteo { font-style: normal; font-size: 11px; font-weight: 800; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #f59e0b; color: #fff; display: inline-grid; place-items: center; }
+.mc-conteo:empty { display: none; }
+.mc .cd-mapa { background: linear-gradient(180deg, #e0f7ff 0%, #f0fdf4 100%); }
+.mc .cd-mapa.noche { background: linear-gradient(180deg, #0b1d35 0%, #12324a 100%); }
+.mc .toast { bottom: 28px; }
+
+.mc-tabs { display: none; }
+@media (max-width: 760px) {
+  .mc .cd-tabs { display: none; }
+  .mc-main { padding: 6px 12px calc(96px + env(safe-area-inset-bottom)); }
+  .mc-top { padding-left: 14px; padding-right: 14px; }
+  .mc-tabs {
+    position: fixed; bottom: 10px; left: 10px; right: 10px; z-index: 40; border-radius: 22px; display: grid; grid-template-columns: repeat(6, 1fr);
+    padding: 6px 4px; margin-bottom: env(safe-area-inset-bottom);
+    background: rgba(4, 47, 36, .82); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 14px 40px rgba(0, 20, 14, .45);
+  }
+  .mc-tabs button {
+    border: 0; background: none; padding: 7px 0 5px; border-radius: 16px; font-size: 10.5px; font-weight: 500; color: rgba(236, 253, 245, .72);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; min-width: 0;
+  }
+  .mc-tabs button .ic { width: 20px; height: 20px; }
+  .mc-tabs button.on { background: rgba(255, 255, 255, .94); color: var(--oscuro); font-weight: 700; }
+  .mc-tabs button.on .ic { color: var(--brand-fuerte); }
+  .mc-tabs .mc-conteo { position: absolute; top: 2px; right: calc(50% - 20px); min-width: 16px; height: 16px; font-size: 10px; }
+  .mc .toast { bottom: calc(100px + env(safe-area-inset-bottom)); }
+}
+
+/* entrada propia */
+.mc .login .card h1 { color: var(--oscuro); }
+.mc .login .logo { width: 56px; height: 56px; border-radius: 15px; margin: 0 auto; }
