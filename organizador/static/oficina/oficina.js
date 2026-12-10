@@ -112,11 +112,15 @@ function persona(a, modo) {
   const pausa = a.estado === "pausa";
   const sent = modo === "escritorio" || modo === "sofa";
   const dy = sent ? 8 : 0;
-  let s = `<ellipse cx="0" cy="2" rx="11" ry="4" fill="rgba(15,23,42,.22)"/>`;
-  if (!sent) s += `<rect x="-7" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/><rect x="1.5" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/>` +
-    `<rect x="-8.5" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/><rect x="1" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/>`;
-  else if (modo === "sofa") s += `<rect x="-8" y="-5" width="16" height="7" rx="3" fill="#1f2937"/>`;
   const look = a.look || {}, largo = look.pelo === "largo";
+  let s = `<ellipse cx="0" cy="2" rx="11" ry="4" fill="rgba(15,23,42,.22)"/>`;
+  if (!sent && look.short) s += `<rect x="-6.5" y="-12" width="4.5" height="12" rx="2" fill="${a.piel}"/><rect x="2" y="-12" width="4.5" height="12" rx="2" fill="${a.piel}"/>` +
+    `<path d="M-8.3 -11h16.6v6.5h-7.2l-1.1 -2.2l-1.1 2.2h-7.2z" fill="#111827"/><path d="M-8.3 -9.6h16.6" stroke="#374151" stroke-width=".7"/>` +
+    `<rect x="-8.5" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#f8fafc" stroke="#cbd5e1" stroke-width=".6"/><rect x="1" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#f8fafc" stroke="#cbd5e1" stroke-width=".6"/>`;
+  else if (!sent) s += `<rect x="-7" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/><rect x="1.5" y="-12" width="5.5" height="12" rx="2.2" fill="#1f2937"/>` +
+    `<rect x="-8.5" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/><rect x="1" y="-2.5" width="7.5" height="3.5" rx="1.7" fill="#0f172a"/>`;
+  else if (modo === "sofa") s += look.short ? `<rect x="-8" y="-5" width="16" height="7" rx="3" fill="${a.piel}"/><rect x="-8" y="-5" width="16" height="4" rx="2" fill="#111827"/>`
+    : `<rect x="-8" y="-5" width="16" height="7" rx="3" fill="#1f2937"/>`;
   // pelo largo: la parte de atrás va detrás del cuerpo
   if (largo) s += `<path d="M-11.5 ${-42 + dy}Q-14.5 ${-25 + dy} -13.5 ${-12 + dy}Q-7 ${-9 + dy} -3 ${-13 + dy}L3 ${-13 + dy}Q7 ${-9 + dy} 13.5 ${-12 + dy}Q14.5 ${-25 + dy} 11.5 ${-42 + dy}Z" fill="${a.pelo}"/>`;
   s += `<rect x="-10" y="${-30 + dy}" width="20" height="21" rx="8" fill="${a.color}"/>`;
