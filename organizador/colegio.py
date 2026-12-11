@@ -428,6 +428,16 @@ def _validar(d: dict, base: dict | None = None) -> tuple[dict | None, str | None
         alumno = " ".join(str(valor("alumno")).split())[:80]
         grado = str(valor("grado"))[:40]
         meses = [m for m in MESES_PAGO if m in (valor("meses", []) or [])]
+        # Pago «por identificar»: entró el dinero pero aún no se sabe de qué alumno es; luego se le asigna
+        por_identificar = bool(valor("porIdentificar", False)) and not alumno
+        if por_identificar:
+            nota = " ".join(str(valor("nota")).split())[:80]
+            campos.update(porIdentificar=True, nota=nota,
+                          concepto=("POR IDENTIFICAR" + (f" · {nota}" if nota else ""))[:120])
+            categoria = str(valor("categoria"))
+            campos["categoria"] = (categoria if categoria in CATEGORIAS["ingreso"] else "Pensiones")[:60]
+            return campos, None
+        campos["porIdentificar"] = False
         if alumno or grado or meses:
             if not grado:
                 return None, "Elige el grado."
@@ -585,6 +595,63 @@ def caja_registrar():
     if _hay_destino(datos):
         _en_segundo_plano(tx["id"], "crear")
     return jsonify(ok=True, recientes=_mios(datos, u))
+
+
+# ---------------------------------------------------------------- pagos por identificar
+
+
+def _puede_identificar(datos: dict):
+    """Dirección o una persona de la Mini-App que pueda registrar ingresos."""
+    if session.get("cf_admin"):
+        return "Dirección"
+    u = _usuario_activo(datos)
+    if u and u["permiso"] in ("ambos", "ingresos"):
+        return f"{u['cargo']} - {u['nombre']}"
+    return None
+
+
+def _por_identificar(datos: dict) -> list[dict]:
+    campos = ("id", "fecha", "hora", "monto", "metodoPago", "nOperacion", "nota", "registradoPor", "sync")
+    lista = [t for t in datos["tx"] if t.get("porIdentificar") and t.get("tipo") == "ingreso" and t.get("origen") != "excel"]
+    return [{k: t.get(k, "") for k in campos} for t in sorted(lista, key=lambda t: (t["fecha"], t["hora"]), reverse=True)]
+
+
+@bp.get("/caja/por-identificar")
+def caja_por_identificar():
+    datos = _cargar()
+    if _puede_identificar(datos) is None:
+        return jsonify(error="Ingresa tu PIN."), 401
+    return jsonify(pagos=_por_identificar(datos))
+
+
+@bp.post("/caja/identificar/<tid>")
+def caja_identificar(tid):
+    """Asigna el alumno, el grado y los meses a un pago que entró sin saber de quién era."""
+    with _candado:
+        datos = _cargar()
+        quien = _puede_identificar(datos)
+        if quien is None:
+            return jsonify(error="Tu acceso no permite identificar pagos."), 403
+        tx = next((t for t in datos["tx"] if t["id"] == tid), None)
+        if tx is None or not tx.get("porIdentificar"):
+            return jsonify(error="Ese pago ya fue identificado o ya no existe."), 404
+        d = request.json or {}
+        if not str(d.get("alumno") or "").strip():
+            return jsonify(error="Elige al alumno."), 400
+        campos, error = _validar({"grado": d.get("grado"), "alumno": d.get("alumno"), "meses": d.get("meses") or [],
+                                  "concepto": "", "categoria": "", "porIdentificar": False}, base=tx)
+        if error:
+            return jsonify(error=error), 400
+        nota = tx.get("nota", "")
+        tx.update(campos)
+        tx["identificado"] = {"por": quien, "cuando": datetime.now(ZONA).strftime("%Y-%m-%d %H:%M"), "nota": nota}
+        enviar = _hay_destino(datos) and tx.get("sync") != "ejemplo"
+        if enviar:
+            tx["sync"] = "pendiente"
+        _guardar(datos)
+    if enviar:
+        _en_segundo_plano(tid, "actualizar")
+    return jsonify(ok=True, pagos=_por_identificar(datos))
 
 
 # ================================================================ Dirección

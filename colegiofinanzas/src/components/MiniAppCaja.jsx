@@ -3,6 +3,7 @@ import { ArrowDownCircle, ArrowUpCircle, Check, Delete, GraduationCap, LogOut, S
 import { useFinance } from "../context/FinanceContext.jsx";
 import { MESES_PAGO, METODOS, SYNC, soles } from "../lib/format.js";
 import { api } from "../services/api.js";
+import IdentificarPagos from "./IdentificarPagos.jsx";
 
 // Mini-App móvil para el personal autorizado: registra ingresos y gastos en tres toques.
 // Nunca muestra saldos ni totales del colegio: solo los últimos 5 registros propios del día.
@@ -74,7 +75,7 @@ function Ingreso() {
 }
 
 const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const VACIO = { monto: "", metodoPago: "BCP", concepto: "", nOperacion: "", grado: "", alumno: "", meses: [], docente: "" };
+const VACIO = { monto: "", metodoPago: "BCP", concepto: "", nOperacion: "", grado: "", alumno: "", meses: [], docente: "", nota: "" };
 const MESES_PLANILLA = MESES_PAGO.filter((m) => m !== "Matrícula");
 const corto = (m) => (m === "Matrícula" ? "Matríc." : m === "Setiembre" ? "Set." : m === "Noviembre" ? "Nov." : m === "Diciembre" ? "Dic." : m);
 const sinTildes = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -89,6 +90,8 @@ function Registro() {
   const [grados, setGrados] = useState(null);
   const [docentes, setDocentes] = useState(null);
   const [modoGasto, setModoGasto] = useState("general");
+  const [sinSaber, setSinSaber] = useState(false);
+  const [refrescar, setRefrescar] = useState(0);
   const [buscar, setBuscar] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -96,6 +99,7 @@ function Registro() {
   const monto = parseFloat(String(f.monto).replace(",", ".")) || 0;
   const pasaTope = u.tope > 0 && monto > u.tope;
   const esIngreso = tipo === "ingreso";
+  const desconocido = esIngreso && sinSaber;
   const esDocente = !esIngreso && modoGasto === "docente";
 
   useEffect(() => {
@@ -119,14 +123,15 @@ function Registro() {
     setF({ ...f, meses, monto: montoAuto && nuevoSugerido ? String(nuevoSugerido) : f.monto });
   };
 
-  const resumen = monto > 0 && (esIngreso
+  const resumen = monto > 0 && (desconocido ? `Pago por identificar · ${soles(monto)} por ${f.metodoPago}${f.nota.trim() ? ` · ${f.nota.trim()}` : ""}`
+    : esIngreso
     ? f.alumno && f.meses.length ? `${f.alumno} (${f.grado.trim()}) · ${f.meses.join(", ")} · ${soles(monto)} por ${f.metodoPago}` : ""
     : esDocente ? f.docente && f.meses.length ? `Pago a ${f.docente} · trabajó ${f.meses[0]} · ${soles(monto)} (va a GASTOS 2026 y a EGRESOS FIJOS)` : ""
     : f.concepto.trim() ? `${f.concepto.trim()} · ${soles(monto)}` : "");
 
   const enviar = async (e) => {
     e.preventDefault();
-    if (esIngreso && grados?.length) {
+    if (esIngreso && !desconocido && grados?.length) {
       if (!f.grado) return setError("Elige el grado.");
       if (!f.alumno) return setError("Elige al alumno.");
       if (!f.meses.length) return setError("Elige el mes que pagó.");
@@ -138,12 +143,15 @@ function Registro() {
     if (!(monto > 0)) return setError("Escribe el monto.");
     setEnviando(true); setError("");
     try {
-      const cuerpo = esIngreso
+      const cuerpo = desconocido
+        ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, porIdentificar: true, nota: f.nota, fecha: fechaMov }
+        : esIngreso
         ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, grado: f.grado, alumno: f.alumno, meses: f.meses, concepto: f.concepto, fecha: fechaMov }
         : esDocente ? { tipo, monto, metodoPago: "Efectivo", docente: f.docente, meses: f.meses, nOperacion: f.nOperacion, fecha: fechaMov }
         : { tipo, monto, metodoPago: "Efectivo", concepto: f.concepto, nOperacion: f.nOperacion, fecha: fechaMov };
       await registrar(cuerpo);
       setF({ ...VACIO, grado: f.grado, metodoPago: f.metodoPago, meses: esDocente ? f.meses : [] }); setBuscar("");
+      if (desconocido) { setSinSaber(false); setRefrescar((n) => n + 1); }
       setHecho(true); setTimeout(() => setHecho(false), 3500); window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) { setError(err.message); }
     setEnviando(false);
@@ -181,7 +189,18 @@ function Registro() {
           })}
         </div>
 
-        {esIngreso ? (
+        {esIngreso && (
+          <div className="grid grid-cols-2 gap-2">
+            <Opcion activa={!sinSaber} onClick={() => { setSinSaber(false); setError(""); }} color="emerald" bloque>Sé de quién es</Opcion>
+            <Opcion activa={sinSaber} onClick={() => { setSinSaber(true); setError(""); }} color="indigo" bloque>No sé de quién es</Opcion>
+          </div>
+        )}
+        {desconocido ? (
+          <label className="block"><Paso n="1">Pista para identificarlo <span className="font-normal text-slate-400">· opcional</span></Paso>
+            <input className="field" maxLength={80} value={f.nota} onChange={(e) => setF({ ...f, nota: e.target.value })} placeholder="Ej.: nombre en el voucher, quién lo trajo, Yape de Rosa…" />
+            <span className="mt-1 block text-xs text-slate-500">Se guarda como «pago por identificar». Cuando sepas de quién es, búscalo abajo en «Pagos por identificar» y elige al alumno.</span>
+          </label>
+        ) : esIngreso ? (
           <>
             {grados === null ? <p className="text-sm text-slate-500">Cargando grados y alumnos…</p> : grados.length === 0 ? (
               <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Aún no se leyó la lista de alumnos del libro. Dirección debe pulsar «Actualizar ahora» en la conexión con la hoja.</p>
@@ -262,7 +281,7 @@ function Registro() {
         )}
 
         <label className="block text-center">
-          <Paso n={esIngreso ? "4" : esDocente ? "3" : "2"} centro>{esIngreso ? "Monto pagado" : esDocente ? "Monto pagado" : "Monto"}</Paso>
+          <Paso n={desconocido ? "2" : esIngreso ? "4" : esDocente ? "3" : "2"} centro>{esIngreso ? "Monto pagado" : esDocente ? "Monto pagado" : "Monto"}</Paso>
           <div className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 ${pasaTope ? "border-coral-500" : esIngreso ? "border-emerald-500/40" : "border-coral-400/40"}`}>
             <span className="text-2xl font-bold text-slate-400">S/</span>
             <input inputMode="decimal" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="0.00"
@@ -296,6 +315,8 @@ function Registro() {
           {hecho ? <><Check size={20} />Registrado</> : enviando ? "Enviando…" : `Registrar ${esIngreso ? "ingreso" : "gasto"}${monto > 0 ? ` de ${soles(monto)}` : ""}`}
         </button>
       </form>
+
+      {tipos.includes("ingreso") && <IdentificarPagos refrescar={refrescar} compacto />}
 
       <section>
         <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Tus últimos registros de hoy</h2>
