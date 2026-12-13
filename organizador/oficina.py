@@ -21,16 +21,17 @@ MAX_MENSAJES = 400
 MAX_TEXTO = 20000
 
 AGENTES = [
-    {"id": "vera", "nombre": "Vera", "rol": "Productora de YouTube", "equipo": "Contenido automatizado", "emoji": "🎬",
+    {"id": "vera", "nombre": "Vera", "rol": "Canal de YouTube de Black Clover", "equipo": "Contenido automatizado", "emoji": "🎬",
      "color": "#ef4444", "pelo": "#7c2d12", "piel": "#f1c7a3",
-     "mision": "Crear videos para YouTube que generen ingresos: elige el nicho, propone ideas con potencial, escribe guiones, "
-               "títulos, descripciones con SEO e ideas de miniatura, y arma el calendario de publicación.",
-     "hace": ["Ideas de video con potencial de vistas", "Guiones completos (gancho, desarrollo, cierre)", "Títulos, miniatura y SEO",
-              "Calendario de publicación y cómo monetizar el canal"],
-     "herramientas": ["Claude (guiones e ideas)", "Búsqueda web de tendencias", "Tú grabas o editas (CapCut, Canva)"],
-     "inicio": [("Elegir el nicho del canal", "Propón 3 nichos con buen pago por anuncios (RPM) y que se puedan hacer con IA, con pros, contras y un ejemplo de canal para cada uno. Recomienda uno."),
-                ("10 ideas de video con títulos", "Para el nicho elegido: 10 ideas con título llamativo, por qué funcionaría y duración sugerida."),
-                ("Guion del primer video", "Guion completo de 8 a 10 minutos: gancho de 15 segundos, desarrollo por partes, llamada a la acción, más título, descripción con SEO, etiquetas e idea de miniatura.")]},
+     "mision": "Crear un canal de YouTube sobre Black Clover que genere ingresos: noticias y estrenos, teorías, análisis de "
+               "personajes, rankings de poderes y grimorios, y resúmenes del manga y el anime. Escribe guiones, títulos, "
+               "descripciones con SEO e ideas de miniatura, y arma el calendario de publicación.",
+     "hace": ["Ideas de video de Black Clover que están en tendencia", "Guiones completos (gancho, desarrollo, cierre)",
+              "Títulos, miniatura y SEO", "Calendario de publicación y cómo monetizar sin problemas de derechos de autor"],
+     "herramientas": ["Claude (guiones e ideas)", "Búsqueda web de noticias de Black Clover", "Tú grabas o editas (CapCut, Canva)"],
+     "inicio": [("10 ideas de video de Black Clover", "10 ideas de video sobre Black Clover que estén en tendencia ahora, con título llamativo, por qué funcionaría y duración sugerida."),
+                ("Guion del primer video", "Guion completo de 8 a 10 minutos sobre Black Clover: gancho de 15 segundos, desarrollo por partes, llamada a la acción, más título, descripción con SEO, etiquetas e idea de miniatura."),
+                ("Cómo monetizar sin reclamos de copyright", "Explica cómo usar escenas del anime sin recibir reclamos (comentario propio, clips cortos, arte propio) y cuándo YouTube deja monetizar un canal de anime.")]},
     {"id": "tomas", "nombre": "Tomás", "rol": "Jefe de pendientes", "equipo": "Organización", "emoji": "📋",
      "color": "#0ea5e9", "pelo": "#1f2937", "piel": "#d9a77e", "auto": "pendientes",
      "mision": "Vigilar tus pendientes reales de Google Tasks y Calendar: te dice qué está vencido, qué toca hoy y mañana, "
@@ -71,13 +72,16 @@ AGENTES = [
               "Página de venta"],
      "herramientas": ["Claude", "Canva", "Hotmart / Gumroad"],
      "inicio": [("3 productos digitales para lanzar", "Propón 3 productos digitales que pueda crear en una semana con Claude (por ejemplo, plantilla de finanzas para colegios), con precio, público y plan de lanzamiento.")]},
-    {"id": "ana", "nombre": "Ana", "rol": "Contenido y afiliados", "equipo": "Contenido automatizado", "emoji": "📱",
+    {"id": "ana", "nombre": "Ana", "rol": "Videos virales de IA", "equipo": "Contenido automatizado", "emoji": "📱",
      "color": "#14b8a6", "pelo": "#1c1917", "piel": "#eac09b",
-     "mision": "Monetizar con contenido: TikTok, Instagram, blog y newsletter con programas de afiliados y patrocinios, "
-               "reutilizando lo que produce Vera.",
-     "hace": ["Estrategia de redes", "Programas de afiliados que pagan bien", "Calendario de publicaciones", "Reutilizar videos en clips"],
-     "herramientas": ["Claude", "TikTok / Instagram", "Programas de afiliados"],
-     "inicio": [("Plan de contenido de 30 días", "Arma un plan de 30 días de TikTok/Reels sobre IA y productividad, con 2 programas de afiliados para monetizarlo.")]},
+     "mision": "Crear videos cortos y virales sobre inteligencia artificial para TikTok, Instagram Reels y YouTube Shorts: "
+               "herramientas nuevas, trucos con IA, noticias y tutoriales rápidos. Escribe guiones con gancho fuerte, textos "
+               "en pantalla, descripciones y hashtags, y busca cómo monetizar (afiliados de herramientas de IA, patrocinios).",
+     "hace": ["Ideas de videos virales de IA", "Guiones de 30 a 60 segundos con gancho en los primeros 3 segundos",
+              "Descripción, hashtags y mejor hora para publicar", "Afiliados de herramientas de IA para monetizar"],
+     "herramientas": ["Claude", "TikTok / Instagram / YouTube Shorts", "CapCut", "Programas de afiliados de IA"],
+     "inicio": [("10 ideas de videos virales de IA", "10 ideas de videos cortos sobre IA que estén en tendencia, con gancho de 3 segundos, guion breve y hashtags."),
+                ("Plan de 30 días en TikTok e Instagram", "Calendario de 30 días de videos de IA, con 2 programas de afiliados de herramientas de IA para monetizarlo.")]},
     {"id": "leo", "nombre": "Luis", "rol": "Analista de finanzas del colegio", "equipo": "Finanzas", "emoji": "🏫",
      "color": "#8b9099", "pelo": "#141414", "piel": "#d6a37d", "auto": "colegio",
      "look": {"pelo": "flequillo", "lentes": True, "marco": "#111111", "vidrio": "rgba(253,230,138,.25)",
