@@ -1224,22 +1224,28 @@ def reporte_lucia(hoy) -> dict:
 
 
 def reporte_leo(hoy) -> dict:
-    """Finanzas del colegio (Google Sheets «FINANZAS COLEGIO 2026»), con la conexión de Google del colegio."""
+    """Finanzas del colegio (Google Sheets «FINANZAS COLEGIO 2026»). Basta con que la hoja esté compartida con
+    «cualquier persona con el enlace»; si no, usa la conexión de Google del colegio."""
     from . import colegio as _col
     from . import colegio_reporte, colegio_sheets as _cs
+    libro = colegio_reporte.LIBRO_COLEGIO
+    try:
+        libro = _col._libro_id(_col._cargar()) or libro
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        return colegio_reporte.reporte(colegio_reporte.leer_publico(libro), hoy)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("Luis no pudo leer la hoja pública del colegio: %s", e)
     try:
         creds = _cs.credenciales(_col.TOKEN_SHEETS)
-        if creds is None:
-            return {"ok": False, "cifras": [], "alertas": [], "alerta": "Conecta Google en ColegioFinanzas para que Luis lea la hoja",
-                    "texto": "No hay conexión con Google del colegio en el servidor. Lee la hoja con el conector de Google Sheets: "
-                             f"spreadsheetId {colegio_reporte.LIBRO_COLEGIO}, pestañas GASTOS 2026, INGRESOS 2026 REGULAR y BALANCE GENERAL."}
-        libro = _col._libro_id(_col._cargar()) or colegio_reporte.LIBRO_COLEGIO
-        return colegio_reporte.reporte(colegio_reporte.leer(creds, libro), hoy)
+        if creds is not None:
+            return colegio_reporte.reporte(colegio_reporte.leer(creds, libro), hoy)
     except Exception as e:  # noqa: BLE001
-        app.logger.warning("Luis no pudo leer la hoja del colegio: %s", e)
-        return {"ok": False, "cifras": [], "alertas": [],
-                "texto": f"No pude leer la hoja del colegio ({type(e).__name__}). Léela con el conector de Google Sheets: "
-                         "spreadsheetId 1UsfeKZRGxz-nIKLwVwmhloaO9D4ZXXZ1RP6k3JIFOUM."}
+        app.logger.warning("Luis no pudo leer la hoja del colegio con Google: %s", e)
+    return {"ok": False, "cifras": [], "alertas": [], "alerta": "No pude abrir la hoja del colegio",
+            "texto": "No pude abrir la hoja «FINANZAS COLEGIO 2026». Revisa que siga compartida como «cualquier persona con "
+                     f"el enlace». También puedes leerla con el conector de Google Sheets: spreadsheetId {libro}."}
 
 
 def reportes_oficina(forzar: bool = False) -> dict:

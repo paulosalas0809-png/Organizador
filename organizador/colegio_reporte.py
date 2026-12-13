@@ -72,6 +72,33 @@ def leer(creds, libro_id: str = LIBRO_COLEGIO) -> dict:
     return armar(vals)
 
 
+def leer_publico(libro_id: str = LIBRO_COLEGIO) -> dict:
+    """Lee la hoja sin iniciar sesión: basta con que esté compartida como «cualquier persona con el enlace»."""
+    import io
+
+    import openpyxl
+
+    from .colegio_excel import descargar
+    contenido = descargar(f"https://docs.google.com/spreadsheets/d/{libro_id}/edit")
+    libro = openpyxl.load_workbook(io.BytesIO(contenido), read_only=True, data_only=True)
+    nombres = {n.strip().upper(): n for n in libro.sheetnames}
+
+    def filas(hoja, desde, hasta, cols):
+        h = nombres.get(hoja)
+        if h is None:
+            return []
+        salida = []
+        for f in libro[h].iter_rows(min_row=desde, max_row=hasta, max_col=cols, values_only=True):
+            f = ["" if v is None else v for v in f]
+            while f and f[-1] == "":
+                f.pop()
+            salida.append(f)
+        while salida and not salida[-1]:
+            salida.pop()
+        return salida
+    return armar([filas("GASTOS 2026", 2, None, 3), filas("INGRESOS 2026 REGULAR", 2, None, 6), filas("BALANCE GENERAL", 4, 5, 13)])
+
+
 def armar(vals: list) -> dict:
     gastos, ingresos, ajustes = [], [], []
     previo = None                       # una fila sin fecha es del mismo día que la anterior
