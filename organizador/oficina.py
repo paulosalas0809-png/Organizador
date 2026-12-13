@@ -21,7 +21,7 @@ MAX_MENSAJES = 400
 MAX_TEXTO = 20000
 
 AGENTES = [
-    {"id": "vera", "nombre": "Vera", "rol": "Productora de YouTube", "equipo": "YouTube", "emoji": "🎬",
+    {"id": "vera", "nombre": "Vera", "rol": "Productora de YouTube", "equipo": "Contenido automatizado", "emoji": "🎬",
      "color": "#ef4444", "pelo": "#7c2d12", "piel": "#f1c7a3",
      "mision": "Crear videos para YouTube que generen ingresos: elige el nicho, propone ideas con potencial, escribe guiones, "
                "títulos, descripciones con SEO e ideas de miniatura, y arma el calendario de publicación.",
@@ -47,7 +47,7 @@ AGENTES = [
               "Control de tus presupuestos por categoría", "Avance de tu ahorro y alertas para ahorrar"],
      "herramientas": ["Hoja «FINANZAS PAULO» (Registro, Presupuestos, Ahorro)", "Claude para analizar contigo"],
      "inicio": [("Revisión del mes", "Analiza mis gastos personales del mes y dame 3 acciones concretas para gastar menos y ahorrar más.")]},
-    {"id": "nico", "nombre": "Nico", "rol": "Cazadora de nichos", "equipo": "Monetización", "emoji": "🔎",
+    {"id": "nico", "nombre": "Nico", "rol": "Cazadora de nichos", "equipo": "Marketing", "emoji": "🔎",
      "color": "#efe4cf", "pelo": "#8a4a24", "piel": "#e6b994",
      "look": {"pelo": "largo", "lentes": True, "ropa": "polera", "pantalon": "#0b0b0f", "zapatillas": "#f8fafc"},
      "mision": "Encontrar nichos y oportunidades donde la IA te da ventaja para ganar dinero desde Perú: qué se busca, "
@@ -55,7 +55,7 @@ AGENTES = [
      "hace": ["Nichos con demanda real", "Competencia y precios", "Pruebas rápidas para validar", "Ranking de oportunidades"],
      "herramientas": ["Claude", "Búsqueda web", "Google Trends"],
      "inicio": [("Top 5 oportunidades con IA en Perú", "Investiga y ordena 5 oportunidades para ganar dinero con IA desde Perú: qué es, cuánto se puede ganar, cuánto cuesta empezar, qué tan difícil es y el primer paso.")]},
-    {"id": "sofia", "nombre": "Sofía", "rol": "Servicios freelance con IA", "equipo": "Monetización", "emoji": "🧑‍💻",
+    {"id": "sofia", "nombre": "Sofía", "rol": "Servicios freelance con IA", "equipo": "Marketing", "emoji": "🧑‍💻",
      "color": "#ec4899", "pelo": "#78350f", "piel": "#f3d2b3",
      "mision": "Convertir lo que haces con Claude en servicios que se cobran: redacción, páginas web, automatizaciones, "
                "análisis de datos. Define la oferta, el precio y dónde conseguir clientes.",
@@ -63,7 +63,7 @@ AGENTES = [
               "Mensajes para conseguir el primer cliente"],
      "herramientas": ["Claude", "Búsqueda web", "Plataformas freelance"],
      "inicio": [("Mi primera oferta de servicio", "Diseña 3 servicios que puedo ofrecer con Claude (lo que ya sé hacer: apps, Excel, finanzas), con precio, entregable y un mensaje para ofrecerlo.")]},
-    {"id": "diego", "nombre": "Diego", "rol": "Productos digitales", "equipo": "Monetización", "emoji": "📦",
+    {"id": "diego", "nombre": "Diego", "rol": "Productos digitales", "equipo": "Marketing", "emoji": "📦",
      "color": "#f59e0b", "pelo": "#292524", "piel": "#dba57a",
      "mision": "Crear productos digitales que se venden solos: plantillas, guías, mini-cursos, paquetes de prompts y "
                "mini-apps hechas con Claude.",
@@ -71,14 +71,14 @@ AGENTES = [
               "Página de venta"],
      "herramientas": ["Claude", "Canva", "Hotmart / Gumroad"],
      "inicio": [("3 productos digitales para lanzar", "Propón 3 productos digitales que pueda crear en una semana con Claude (por ejemplo, plantilla de finanzas para colegios), con precio, público y plan de lanzamiento.")]},
-    {"id": "ana", "nombre": "Ana", "rol": "Contenido y afiliados", "equipo": "Monetización", "emoji": "📱",
+    {"id": "ana", "nombre": "Ana", "rol": "Contenido y afiliados", "equipo": "Contenido automatizado", "emoji": "📱",
      "color": "#14b8a6", "pelo": "#1c1917", "piel": "#eac09b",
      "mision": "Monetizar con contenido: TikTok, Instagram, blog y newsletter con programas de afiliados y patrocinios, "
                "reutilizando lo que produce Vera.",
      "hace": ["Estrategia de redes", "Programas de afiliados que pagan bien", "Calendario de publicaciones", "Reutilizar videos en clips"],
      "herramientas": ["Claude", "TikTok / Instagram", "Programas de afiliados"],
      "inicio": [("Plan de contenido de 30 días", "Arma un plan de 30 días de TikTok/Reels sobre IA y productividad, con 2 programas de afiliados para monetizarlo.")]},
-    {"id": "leo", "nombre": "Luis", "rol": "Analista de finanzas del colegio", "equipo": "Colegio", "emoji": "🏫",
+    {"id": "leo", "nombre": "Luis", "rol": "Analista de finanzas del colegio", "equipo": "Finanzas", "emoji": "🏫",
      "color": "#8b9099", "pelo": "#141414", "piel": "#d6a37d", "auto": "colegio",
      "look": {"pelo": "flequillo", "lentes": True, "marco": "#111111", "vidrio": "rgba(253,230,138,.25)",
               "ropa": "abrigo", "solapa": "#6b7079", "pantalon": "#374151", "zapatillas": "#1f2937"},

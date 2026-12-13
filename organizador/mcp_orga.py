@@ -1317,8 +1317,8 @@ INSTRUCCIONES_OFICINA = (
     "Agentes: Vera (videos de YouTube para generar ingresos), Tomás (pendientes reales: usa reporte_pendientes), Lucía (solo finanzas personales de Paulo, hoja FINANZAS PAULO; nunca el colegio: "
     "usa reporte_finanzas), Luis (finanzas y movimientos diarios del colegio: usa reporte_colegio; si no puede leer la hoja, "
     "léela con el conector de Google Sheets, spreadsheetId 1UsfeKZRGxz-nIKLwVwmhloaO9D4ZXXZ1RP6k3JIFOUM; solo lectura, nunca escribas en ella) "
-    "y 4 de monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales), "
-    "Ana (contenido y afiliados). Si ves ✉ mensajes del usuario, contéstalos con "
+    "Marketing y monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales); "
+    "Contenido automatizado: Vera y Ana (contenido y afiliados). Secciones de la oficina: Finanzas (Luis, Lucía y Tomás), Marketing y Contenido automatizado. Si ves ✉ mensajes del usuario, contéstalos con "
     "responder_como_agente. Cuando termines, resume en el chat qué entregó cada agente y recuérdale revisarlo en la app. "
     "Si no ves una herramienta, usa oficina_ayuda y oficina_accion. Responde en español."
 )

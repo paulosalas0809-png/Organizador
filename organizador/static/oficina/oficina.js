@@ -86,7 +86,7 @@ const urlClaude = (p) => "https://claude.ai/new?q=" + encodeURIComponent(p);
 // Zonas: escritorios (madera), jardín con árbol, sala con sofá, ping-pong y cafetería.
 // Cada agente va a una zona según su estado: trabaja en su escritorio, espera tu revisión en el café,
 // pasea por el jardín o juega ping-pong si está libre, y duerme en el sofá si está en pausa.
-const T = 44, OX = 250, OY = 44, W = 14, D = 10, H = 82;
+const T = 44, OX = 250, OY = 44, W = 20, D = 11, H = 82;
 const iso = (x, y, z = 0) => [+((x - y) * T / 2 + OX).toFixed(1), +((x + y) * T / 4 + OY - z).toFixed(1)];
 const P = (...p) => p.map((q) => q.join(",")).join(" ");
 const M_PISO = `matrix(${T / 2} ${T / 4} ${-T / 2} ${T / 4} ${OX} ${OY})`;   // coordenadas del piso (x, y)
@@ -100,11 +100,34 @@ function caja(x, y, w, d, h, z, c) {
 }
 const losa = (x, y, w, d, z, c, extra = "") => `<polygon points="${P(iso(x, y, z), iso(x + w, y, z), iso(x + w, y + d, z), iso(x, y + d, z))}" fill="${c}" ${extra}/>`;
 
-const PUESTOS = [[0.8, 1.0], [2.7, 1.0], [4.6, 1.0], [6.5, 1.0], [0.8, 3.4], [2.7, 3.4], [4.6, 3.4], [6.5, 3.4]];
+// secciones de la oficina: cada una tiene su zona con letrero, piso y escritorios
+const SECCIONES = [
+  { id: "fin", nombre: "Finanzas", emoji: "💰", c: "#16a34a", x0: 0.25, equipos: ["Finanzas", "Organización", "Colegio"], orden: ["leo", "lucia", "tomas"] },
+  { id: "mkt", nombre: "Marketing", emoji: "📣", c: "#f97316", x0: 4.9, equipos: ["Marketing", "Monetización"], orden: ["nico", "sofia", "diego"] },
+  { id: "cont", nombre: "Contenido automatizado", emoji: "🎬", c: "#8b5cf6", x0: 9.55, equipos: ["Contenido automatizado", "YouTube"], orden: ["vera", "ana"] },
+];
+const ANCHO_SEC = 4.35;
+const seccionDe = (a) => SECCIONES.find((s) => s.equipos.includes(a.equipo)) || SECCIONES.find((s) => s.orden.includes(a.id)) || SECCIONES[1];
+// en «Contenido» el puesto de abajo a la izquierda es el set de grabación
+const huecos = (s) => [[s.x0 + 0.55, 1.0], [s.x0 + 2.45, 1.0], ...(s.id === "cont" ? [] : [[s.x0 + 0.55, 3.4]]), [s.x0 + 2.45, 3.4]];
+let PUESTOS = [];
+function repartirPuestos() {
+  const libres = Object.fromEntries(SECCIONES.map((s) => [s.id, huecos(s)]));
+  const orden = of.agentes.map((a, i) => [a, i]).sort(([a], [b]) => {
+    const sa = seccionDe(a), sb = seccionDe(b), ia = sa.orden.indexOf(a.id), ib = sb.orden.indexOf(b.id);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  PUESTOS = [];
+  for (const [a, i] of orden) {
+    let s = seccionDe(a);
+    if (!libres[s.id].length) s = SECCIONES.find((q) => libres[q.id].length) || s;
+    PUESTOS[i] = libres[s.id].shift() || [0.8 + i * 0.3, 5.6];
+  }
+}
 // lugares fuera del escritorio: [x, y, altura del piso, movimiento]
 const LUGARES = {
-  revision: [[10.4, 8.2, 0, "taza"], [11.9, 8.2, 0, "taza"], [13.4, 8.2, 0, "taza"], [11.0, 9.4, 0, "taza"]],
-  libre: [[5.65, 7.5, 0, "ping"], [8.75, 7.5, 0, "ping"], [9.9, 3.4, 7, "pasea"], [12.6, 2.0, 7, "pasea"], [4.9, 9.2, 0, "pasea"], [9.4, 5.6, 0, "pasea"], [8.8, 9.2, 0, "pasea"], [3.1, 5.8, 0, "pasea"]],
+  revision: [[15.6, 8.4, 0, "taza"], [17.1, 8.4, 0, "taza"], [18.6, 8.4, 0, "taza"], [16.2, 9.6, 0, "taza"]],
+  libre: [[5.65, 7.5, 0, "ping"], [8.75, 7.5, 0, "ping"], [15.7, 3.4, 7, "pasea"], [18.4, 2.0, 7, "pasea"], [4.9, 9.6, 0, "pasea"], [11.8, 5.9, 0, "pasea"], [8.8, 9.8, 0, "pasea"], [3.1, 5.9, 0, "pasea"]],
   pausa: [[1.55, 7.7, 5, "sofa"], [2.5, 7.7, 5, "sofa"], [3.45, 7.7, 5, "sofa"]],
 };
 
@@ -221,22 +244,22 @@ function planta(x, y, z = 0, g = 1) {
 const arbusto = (x, y, z) => { const [px, py] = iso(x, y, z); return `<circle cx="${px}" cy="${py - 6}" r="8" fill="#15803d"/><circle cx="${px - 2.5}" cy="${py - 8.5}" r="4.5" fill="#22c55e"/>`; };
 
 function jardin() {
-  let s = caja(9, 0.9, 4.3, 3.8, 7, 0, ["#a16207", "#854d0e", "#4ade80"]);
-  s += `<g transform="${M_PISO}"><rect x="9.25" y="1.15" width="3.8" height="3.3" rx=".3" fill="#45c46f"/>`;
-  for (let k = 0; k < 4; k++) s += `<rect x="9.25" y="${1.15 + k * 0.85}" width="3.8" height=".42" fill="#4fd37c"/>`;
+  let s = caja(14.8, 0.9, 4.3, 3.8, 7, 0, ["#a16207", "#854d0e", "#4ade80"]);
+  s += `<g transform="${M_PISO}"><rect x="15.05" y="1.15" width="3.8" height="3.3" rx=".3" fill="#45c46f"/>`;
+  for (let k = 0; k < 4; k++) s += `<rect x="15.05" y="${1.15 + k * 0.85}" width="3.8" height=".42" fill="#4fd37c"/>`;
   s += `</g>`;
   // el piso del jardín está a 7 px: lo subimos moviendo el grupo
   s = s.replace(`<g transform="${M_PISO}">`, `<g transform="translate(0 -7) ${M_PISO}">`);
-  const [ex, ey] = iso(12.25, 3.75, 7);
+  const [ex, ey] = iso(18.05, 3.75, 7);
   s += `<ellipse cx="${ex}" cy="${ey}" rx="17" ry="7.5" fill="#7dd3fc" stroke="#38bdf8" stroke-width="2"/><ellipse cx="${ex - 4}" cy="${ey - 1.5}" rx="5" ry="1.8" fill="#e0f2fe" opacity=".8"/>`;
-  for (const [fx, fy, c] of [[9.6, 2.6, "#f472b6"], [9.9, 3.1, "#facc15"], [12.8, 1.8, "#fb7185"], [10.4, 4.2, "#a78bfa"]]) {
+  for (const [fx, fy, c] of [[15.4, 2.6, "#f472b6"], [15.7, 3.1, "#facc15"], [18.6, 1.8, "#fb7185"], [16.2, 4.2, "#a78bfa"]]) {
     const [px, py] = iso(fx, fy, 7); s += `<circle cx="${px}" cy="${py - 1}" r="2" fill="${c}"/>`;
   }
   return s;
 }
 function arbol() {
-  const [cx, cy] = iso(11.1, 2.6, 7 + 26);
-  return caja(10.96, 2.46, 0.28, 0.28, 26, 7, ["#92400e", "#78350f", "#a16207"]) +
+  const [cx, cy] = iso(16.9, 2.6, 7 + 26);
+  return caja(16.76, 2.46, 0.28, 0.28, 26, 7, ["#92400e", "#78350f", "#a16207"]) +
     `<circle cx="${cx}" cy="${cy - 14}" r="24" fill="#166534"/><circle cx="${cx - 2}" cy="${cy - 17}" r="21" fill="#15803d"/>` +
     `<circle cx="${cx - 8}" cy="${cy - 24}" r="12" fill="#22c55e"/><circle cx="${cx + 9}" cy="${cy - 10}" r="9" fill="#16a34a"/><circle cx="${cx - 11}" cy="${cy - 28}" r="5" fill="#4ade80"/>`;
 }
@@ -267,13 +290,44 @@ function mesita() {
   return caja(1.8, 8.55, 1.4, 0.62, 6, 0, ["#d6b88c", "#b8966a", "#ead4b0"]) + `<text x="${px}" y="${py - 1}" text-anchor="middle" font-size="9">📚☕</text>`;
 }
 function cafeteria() {
-  const [px, py] = iso(12.6, 7.1, 15);
-  return caja(10.2, 6.8, 3.4, 0.62, 15, 0, ["#92400e", "#78350f", "#e7e5e4"]) +
-    caja(10.45, 6.86, 0.55, 0.42, 11, 15, ["#334155", "#1e293b", "#475569"]) +
-    `<circle cx="${iso(10.72, 7.2, 22)[0]}" cy="${iso(10.72, 7.2, 22)[1]}" r="1.6" fill="#ef4444"/>` +
+  const [px, py] = iso(17.8, 7.3, 15);
+  return caja(15.4, 7.0, 3.4, 0.62, 15, 0, ["#92400e", "#78350f", "#e7e5e4"]) +
+    caja(15.65, 7.06, 0.55, 0.42, 11, 15, ["#334155", "#1e293b", "#475569"]) +
+    `<circle cx="${iso(15.92, 7.4, 22)[0]}" cy="${iso(15.92, 7.4, 22)[1]}" r="1.6" fill="#ef4444"/>` +
     `<text x="${px}" y="${py - 2}" text-anchor="middle" font-size="9">🥐 🍩 ☕</text>`;
 }
-const bidon = () => caja(8.75, 4.35, 0.42, 0.42, 16, 0, ["#e2e8f0", "#cbd5e1", "#f1f5f9"]) + caja(8.8, 4.4, 0.32, 0.32, 9, 16, ["#7dd3fc", "#38bdf8", "#bae6fd"]);
+const bidon = () => caja(14.15, 4.6, 0.42, 0.42, 16, 0, ["#e2e8f0", "#cbd5e1", "#f1f5f9"]) + caja(14.2, 4.65, 0.32, 0.32, 9, 16, ["#7dd3fc", "#38bdf8", "#bae6fd"]);
+
+// set de grabación de «Contenido automatizado»: aro de luz, cámara y fondo
+function setGrabacion(x, y) {
+  let s = losa(x - 0.1, y - 0.3, 1.9, 1.7, 0.5, "#8b5cf6", 'opacity=".16"');
+  s += caja(x + 1.25, y - 0.2, 0.5, 0.08, 30, 0, ["#c4b5fd", "#a78bfa", "#ddd6fe"]);
+  s += caja(x + 0.25, y + 0.75, 0.06, 0.06, 20, 0, ["#334155", "#1e293b", "#475569"]) + caja(x + 0.12, y + 0.62, 0.32, 0.22, 7, 20, ["#111827", "#0f172a", "#374151"]);
+  const [rx, ry] = iso(x + 0.95, y + 0.55, 26);
+  s += caja(x + 0.93, y + 0.53, 0.05, 0.05, 22, 0, ["#334155", "#1e293b", "#475569"]) +
+    `<circle cx="${rx}" cy="${ry}" r="7.5" fill="none" stroke="#fef9c3" stroke-width="2.6"/><circle cx="${rx}" cy="${ry}" r="7.5" fill="none" stroke="#fde047" stroke-width="1" opacity=".8"/>`;
+  const [tx, ty] = iso(x + 0.25, y + 0.6, 30);
+  return s + `<circle cx="${tx}" cy="${ty}" r="2" fill="#ef4444"/>`;
+}
+function mesaReunion() {
+  const [px, py] = iso(11.8, 8.3, 9);
+  let s = "";
+  for (const [cx, cy] of [[10.6, 7.55], [10.6, 8.75], [12.9, 7.55], [12.9, 8.75]]) s += caja(cx, cy, 0.42, 0.42, 6, 0, ["#334155", "#1e293b", "#475569"]);
+  s += caja(10.9, 7.6, 1.9, 1.35, 9, 0, ["#cbd5e1", "#94a3b8", "#f1f5f9"]);
+  return s + `<text x="${px}" y="${py - 1}" text-anchor="middle" font-size="8">💡📊</text>`;
+}
+// letrero de pie al frente de cada sección
+function letrero(sec) {
+  const x = sec.x0 + ANCHO_SEC / 2, y = 5.45, [px, py] = iso(x, y, 0), txt = `${sec.emoji} ${sec.nombre}`, w = Math.round(txt.length * 5.4 + 16);
+  return caja(x - 0.04, y - 0.04, 0.08, 0.08, 16, 0, ["#334155", "#1e293b", "#475569"]) +
+    `<rect x="${px - w / 2}" y="${py - 30}" width="${w}" height="15" rx="7.5" fill="${sec.c}" stroke="#fff" stroke-width="1.5"/>` +
+    `<text x="${px}" y="${py - 19.6}" text-anchor="middle" font-size="8.6" font-weight="800" fill="#fff">${txt}</text>`;
+}
+function separador(x) {
+  const h = 16, p = [iso(x, 0.15), iso(x, 5.1), iso(x, 5.1, h), iso(x, 0.15, h)];
+  return `<polygon points="${P(...p)}" fill="rgba(186,230,253,.28)" stroke="rgba(100,116,139,.6)" stroke-width="1"/>` +
+    `<polyline points="${P(iso(x, 0.15, h), iso(x, 5.1, h))}" stroke="#475569" stroke-width="2" fill="none"/>` + planta(x, 5.25, 0, 0.8);
+}
 
 function paredes(noche) {
   let s = `<polygon points="${P(iso(0, 0), iso(0, 0, H), iso(W, 0, H), iso(W, 0))}" fill="${noche ? "#2b2760" : "#e9ecf6"}"/>`;
@@ -282,20 +336,24 @@ function paredes(noche) {
   s += `<polygon points="${P(iso(0, 0), iso(0, 0, 5), iso(W, 0, 5), iso(W, 0))}" fill="#94a3b8"/><polygon points="${P(iso(0, 0), iso(0, 0, 5), iso(0, D, 5), iso(0, D))}" fill="#7c8aa3"/>`;
   s += `<polygon points="${P(iso(0, 0, H), iso(W, 0, H), iso(W, 0, H + 4), iso(0, 0, H + 4))}" fill="#475569"/><polygon points="${P(iso(0, 0, H), iso(0, D, H), iso(0, D, H + 4), iso(0, 0, H + 4))}" fill="#334155"/>`;
   const cielo = noche ? "#0b1026" : "url(#of-cielo)", edif = noche ? "#1e1b4b" : "#a5b4fc", luz = noche ? "#fde68a" : "#e0e7ff";
-  const ventana = (x0, ancho) => {
-    let v = `<rect x="${x0}" y="20" width="${ancho}" height="54" fill="${cielo}"/>`;
+  const ventana = (x0, ancho, base = 20, alto = 54) => {
+    let v = `<rect x="${x0}" y="${base}" width="${ancho}" height="${alto}" fill="${cielo}"/>`;
     for (let k = 0; k < ancho / 0.4; k++) {
-      const bx = x0 + 0.05 + k * 0.4, alto = 10 + ((k * 37 + Math.round(x0 * 10)) % 23);
-      v += `<rect x="${bx}" y="20" width=".32" height="${alto}" fill="${edif}"/>`;
-      if (noche && k % 2) v += `<rect x="${bx + 0.1}" y="${20 + alto - 6}" width=".08" height="2.5" fill="${luz}"/>`;
+      const bx = x0 + 0.05 + k * 0.4;
+      const ed = Math.min(alto, 10 + ((k * 37 + Math.round(x0 * 10)) % 23) * alto / 54);
+      v += `<rect x="${bx}" y="${base}" width=".32" height="${ed}" fill="${edif}"/>`;
+      if (noche && k % 2) v += `<rect x="${bx + 0.1}" y="${base + ed - 6}" width=".08" height="2.5" fill="${luz}"/>`;
     }
-    for (let k = 1; k < ancho / 1.3; k++) v += `<line x1="${x0 + k * 1.3}" y1="20" x2="${x0 + k * 1.3}" y2="74" stroke="#fff" stroke-width="2" ${NS}/>`;
-    return v + `<rect x="${x0}" y="20" width="${ancho}" height="54" fill="none" stroke="#fff" stroke-width="3" ${NS}/>`;
+    for (let k = 1; k < ancho / 1.3; k++) v += `<line x1="${x0 + k * 1.3}" y1="${base}" x2="${x0 + k * 1.3}" y2="${base + alto}" stroke="#fff" stroke-width="2" ${NS}/>`;
+    return v + `<rect x="${x0}" y="${base}" width="${ancho}" height="${alto}" fill="none" stroke="#fff" stroke-width="3" ${NS}/>`;
   };
-  s += `<g transform="${M_FONDO}">${ventana(0.9, 2.6)}${ventana(4.1, 2.6)}${ventana(9.4, 4.0)}<rect x="6.95" y="36" width="2.3" height="26" rx=".1" fill="#1e1b4b"/></g>`;
-  const [lx, ly] = iso(8.1, 0, 52);
-  s += `<text transform="matrix(1 .5 0 1 ${lx} ${ly})" text-anchor="middle" font-size="6.6" font-weight="800" fill="#fff" letter-spacing=".4">MI OFICINA</text>`;
-  s += `<text transform="matrix(1 .5 0 1 ${lx} ${ly + 9})" text-anchor="middle" font-size="6.6" font-weight="800" fill="#a5b4fc">IA ✦</text>`;
+  let fondo = "";
+  for (const sec of SECCIONES) fondo += ventana(sec.x0 + 0.55, 3.25, 18, 34) + `<rect x="${sec.x0 + 0.35}" y="58" width="3.65" height="17" rx=".15" fill="${sec.c}"/>`;
+  fondo += ventana(15.0, 3.9, 18, 38) + `<rect x="15.0" y="60" width="3.9" height="15" rx=".15" fill="#1e1b4b"/>`;
+  s += `<g transform="${M_FONDO}">${fondo}</g>`;
+  const cartel = (x, z, txt, c, tam = 6.6) => { const [px, py] = iso(x, 0, z); return `<text transform="matrix(1 .5 0 1 ${px} ${py})" text-anchor="middle" font-size="${tam}" font-weight="800" fill="${c}" letter-spacing=".4">${txt}</text>`; };
+  for (const sec of SECCIONES) s += cartel(sec.x0 + 2.17, 64, `${sec.emoji} ${sec.nombre.toUpperCase()}`, "#fff", sec.nombre.length > 12 ? 5.6 : 6.8);
+  s += cartel(16.95, 65, "MI OFICINA IA ✦", "#fff");
   // pared izquierda: pizarra con el avance real y ventana de la sala
   const tareas = of.agentes.flatMap((a) => a.tareas);
   const n = (e) => tareas.filter((t) => t.estado === e).length;
@@ -308,23 +366,27 @@ function paredes(noche) {
 
 function svgOficina() {
   const hora = new Date().getHours(), noche = hora >= 19 || hora < 6;
-  let s = `<svg class="of-svg" viewBox="18 -50 552 378" role="img" aria-label="Tu oficina con ${of.agentes.length} agentes">
+  let s = `<svg class="of-svg" viewBox="0 -52 700 452" role="img" aria-label="Tu oficina con ${of.agentes.length} agentes">
     <defs><linearGradient id="of-cielo" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e0f2fe"/><stop offset="1" stop-color="#7dd3fc"/></linearGradient>
       <linearGradient id="of-luz-cuerpo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient></defs>`;
+  repartirPuestos();
   s += paredes(noche);
   // piso: baldosas, zona de madera, alfombra de la sala y piso del café
   s += losa(0, 0, W, D, 0, noche ? "#3b3664" : "#f3f4f8");
   s += `<g transform="${M_PISO}">`;
   for (let i = 1; i < W; i++) s += `<line x1="${i}" y1="0" x2="${i}" y2="${D}" stroke="${noche ? "#4c4680" : "#e3e5ee"}" ${NS}/>`;
   for (let j = 1; j < D; j++) s += `<line x1="0" y1="${j}" x2="${W}" y2="${j}" stroke="${noche ? "#4c4680" : "#e3e5ee"}" ${NS}/>`;
-  s += `<rect x="0.25" y="0.15" width="8.35" height="4.95" fill="${noche ? "#8a5a33" : "#c98f57"}"/>`;
+  const fin = SECCIONES[SECCIONES.length - 1].x0 + ANCHO_SEC;
+  s += `<rect x="0.25" y="0.15" width="${fin - 0.25}" height="4.95" fill="${noche ? "#8a5a33" : "#c98f57"}"/>`;
   for (let k = 1; k < 12; k++) {
     const py = 0.15 + k * 0.41;
-    s += `<line x1="0.25" y1="${py}" x2="8.6" y2="${py}" stroke="${noche ? "#6f4626" : "#b27a45"}" ${NS}/>`;
-    for (let q = (k % 3) * 0.9 + 0.6; q < 8.5; q += 2.7) s += `<line x1="${q}" y1="${py - 0.41}" x2="${q}" y2="${py}" stroke="${noche ? "#6f4626" : "#b27a45"}" ${NS}/>`;
+    s += `<line x1="0.25" y1="${py}" x2="${fin}" y2="${py}" stroke="${noche ? "#6f4626" : "#b27a45"}" ${NS}/>`;
+    for (let q = (k % 3) * 0.9 + 0.6; q < fin - 0.1; q += 2.7) s += `<line x1="${q}" y1="${py - 0.41}" x2="${q}" y2="${py}" stroke="${noche ? "#6f4626" : "#b27a45"}" ${NS}/>`;
   }
+  for (const sec of SECCIONES) s += `<rect x="${sec.x0 + 0.08}" y="0.23" width="${ANCHO_SEC - 0.16}" height="4.79" rx=".12" fill="${sec.c}" fill-opacity=".1" stroke="${sec.c}" stroke-opacity=".75" stroke-width="2.5" ${NS}/>`;
+  s += `<rect x="10.2" y="7.1" width="3.4" height="2.4" rx=".3" fill="${noche ? "#334155" : "#e0e7ff"}" opacity=".85"/>`;
   s += `<rect x="0.45" y="6.75" width="4.5" height="2.95" rx=".35" fill="${noche ? "#4338ca" : "#c7d2fe"}"/><rect x="0.65" y="6.95" width="4.1" height="2.55" rx=".25" fill="none" stroke="#a5b4fc" stroke-width="1.5" ${NS}/>`;
-  s += `<rect x="9.8" y="6.35" width="4.05" height="3.5" fill="${noche ? "#57534e" : "#e7e5e4"}"/>`;
+  s += `<rect x="15.0" y="6.55" width="4.05" height="3.5" fill="${noche ? "#57534e" : "#e7e5e4"}"/>`;
   s += `<rect x="5.6" y="6.6" width="3.2" height="1.8" rx=".2" fill="${noche ? "#1e3a8a" : "#dbeafe"}" opacity=".8"/>`;
   s += `</g>`;
   s += `<polygon points="${P(iso(0, D), iso(W, D), iso(W, D, -10), iso(0, D, -10))}" fill="#6d5bd0"/><polygon points="${P(iso(W, 0), iso(W, D), iso(W, D, -10), iso(W, 0, -10))}" fill="#5443b8"/>`;
@@ -353,10 +415,14 @@ function svgOficina() {
   });
 
   // muebles ordenados por profundidad
-  obj.push([10.2, jardin()], [13.9, arbol()], [10.4 + 4.0, banca(9.8, 4.05, 1.3, 0.38, 7)], [12.8 + 2.0, banca(12.75, 1.5, 0.38, 1.2, 7)]);
-  for (const [bx, by] of [[9.55, 1.35], [12.85, 1.15], [12.95, 4.35], [9.5, 3.6]]) obj.push([bx + by, arbusto(bx, by, 7)]);
-  obj.push([8.5, sala()], [11.2, mesita()], [14.8, pingpong(jugadores >= 2)], [17.7, cafeteria()], [9.2, bidon()]);
-  obj.push([9.8, planta(0.4, 9.4, 0, 1.15)], [9.1, planta(8.7, 0.4)], [14.0, planta(13.6, 0.4, 0, 1.1)], [19.2, planta(13.6, 5.6)], [23.4, planta(13.6, 9.6)], [15.3, planta(5.3, 10 - 0.4)]);
+  obj.push([16.0, jardin()], [19.7, arbol()], [16.2 + 4.0, banca(15.6, 4.05, 1.3, 0.38, 7)], [18.6 + 2.0, banca(18.55, 1.5, 0.38, 1.2, 7)]);
+  for (const [bx, by] of [[15.35, 1.35], [18.65, 1.15], [18.75, 4.35], [15.3, 3.6]]) obj.push([bx + by, arbusto(bx, by, 7)]);
+  obj.push([8.5, sala()], [11.2, mesita()], [14.8, pingpong(jugadores >= 2)], [23.1, cafeteria()], [19.0, bidon()], [19.4, mesaReunion()]);
+  const sc = SECCIONES.find((q) => q.id === "cont");
+  obj.push([sc.x0 + 0.55 + 3.4 + 1, setGrabacion(sc.x0 + 0.55, 3.4)]);
+  for (const sec of SECCIONES) obj.push([sec.x0 + ANCHO_SEC / 2 + 5.45, letrero(sec)]);
+  for (const sec of SECCIONES.slice(1)) obj.push([sec.x0 - 0.15 + 2.45, separador(sec.x0 - 0.15)]);
+  obj.push([10.9, planta(0.4, 10.4, 0, 1.15)], [14.6, planta(14.2, 0.4)], [20.0, planta(19.6, 0.4, 0, 1.1)], [25.2, planta(19.6, 5.6)], [30.2, planta(19.6, 10.6)], [16.3, planta(5.7, 10.6)], [24.4, planta(13.8, 10.6)]);
   obj.sort((p, q) => p[0] - q[0]).forEach(([, o]) => { s += o; });
 
   // baranda de vidrio al frente y a la derecha
@@ -365,7 +431,7 @@ function svgOficina() {
   s += `<polyline points="${P(iso(0, D, 20), iso(W, D, 20), iso(W, 0, 20))}" fill="none" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>`;
   for (let k = 0; k <= W; k += 2) s += `<line x1="${iso(k, D)[0]}" y1="${iso(k, D)[1]}" x2="${iso(k, D, 20)[0]}" y2="${iso(k, D, 20)[1]}" stroke="#334155" stroke-width="1.6"/>`;
   for (let k = 0; k < D; k += 2) s += `<line x1="${iso(W, k)[0]}" y1="${iso(W, k)[1]}" x2="${iso(W, k, 20)[0]}" y2="${iso(W, k, 20)[1]}" stroke="#334155" stroke-width="1.6"/>`;
-  if (noche) s += `<rect x="18" y="-50" width="552" height="378" fill="#0b1026" opacity=".18" pointer-events="none"/>`;
+  if (noche) s += `<rect x="0" y="-52" width="700" height="452" fill="#0b1026" opacity=".18" pointer-events="none"/>`;
   return s + tags.join("") + "</svg>";
 }
 
@@ -385,8 +451,12 @@ function pintar() {
 
 function vistaOficina() {
   const a = agente(sel);
-  const fila = of.agentes.map((x) => `<button class="of-mini${x.id === sel ? " on" : ""}" data-ag="${x.id}" title="${esc(x.nombre)} · ${esc(x.rol)}">
-      <span class="of-cara" style="--c:${x.color}">${x.emoji}<i style="background:${(ESTADO[x.estado] || ESTADO.libre).c}"></i></span><small>${esc(x.nombre)}</small></button>`).join("");
+  const boton = (x) => `<button class="of-mini${x.id === sel ? " on" : ""}" data-ag="${x.id}" title="${esc(x.nombre)} · ${esc(x.rol)}">
+      <span class="of-cara" style="--c:${x.color}">${x.emoji}<i style="background:${(ESTADO[x.estado] || ESTADO.libre).c}"></i></span><small>${esc(x.nombre)}</small></button>`;
+  const fila = SECCIONES.map((sec) => {
+    const ags = of.agentes.filter((x) => seccionDe(x) === sec).sort((p, q) => (sec.orden.indexOf(p.id) + 99) % 99 - (sec.orden.indexOf(q.id) + 99) % 99);
+    return ags.length ? `<div class="of-grupo" style="--c:${sec.c}"><b>${sec.emoji} ${sec.nombre}</b><div class="of-grupo-ag">${ags.map(boton).join("")}</div></div>` : "";
+  }).join("");
   const cuenta = (e) => of.agentes.filter((x) => x.estado === e).length;
   const leyenda = [["⌨️", "Escritorio", ["trabajando o con encargos", "trabajando o con encargos"], cuenta("trabajando") + cuenta("encargos") + cuenta("alerta")],
     ["☕", "Café", ["espera tu revisión", "esperan tu revisión"], cuenta("revision")], ["🌳", "Jardín y ping-pong", ["libre", "libres"], cuenta("libre")], ["🛋️", "Sofá", ["en pausa", "en pausa"], cuenta("pausa")]]
@@ -411,7 +481,7 @@ function panelAgente(a) {
   return `<section class="card of-panel" style="--c:${a.color}">
     <div class="of-panel-top">
       <span class="of-avatar">${a.emoji}</span>
-      <div class="of-panel-txt"><strong>${esc(a.nombre)} <small>· ${esc(a.equipo)}</small></strong><span>${esc(a.rol)}</span>
+      <div class="of-panel-txt"><strong>${esc(a.nombre)} <small>· ${esc(seccionDe(a).emoji)} ${esc(seccionDe(a).nombre)}</small></strong><span>${esc(a.rol)}</span>
         <em class="of-estado" style="--e:${st.c}">${st.b} ${esc(a.frase)}</em></div>
       <div class="of-panel-acc">
         <a class="btn chico" href="${urlClaude(promptAgente(a))}" target="_blank" rel="noopener">▶ Poner a trabajar en Claude</a>
