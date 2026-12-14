@@ -25,6 +25,10 @@ let sel = leer("sel", "vera");
 let subtab = "resumen";
 let abierta = null;          // entrega expandida
 let conector = null;
+let voz = null;              // estado de ElevenLabs
+let vozCargando = false;
+const vozTexto = {};          // texto pendiente por agente
+const CON_VOZ = ["vera", "ana"];
 
 const ESTADO = {
   trabajando: { t: "Trabajando", c: "#22c55e", b: "⌨️" }, revision: { t: "Para revisar", c: "#f59e0b", b: "📬" },
@@ -473,10 +477,13 @@ function panelAgente(a) {
   const abiertas = a.tareas.filter((t) => t.estado !== "hecha").length;
   const rev = a.entregas.filter((e) => e.estado === "revision").length;
   const tabs = [["resumen", "Resumen"], ["tareas", `Tareas${abiertas ? ` · ${abiertas}` : ""}`], ["entregas", `Entregas${rev ? ` · ${rev}` : ""}`], ["chat", `Chat${a.sin_leer ? ` · ${a.sin_leer}` : ""}`]];
+  if (CON_VOZ.includes(a.id)) tabs.push(["voz", "🎙️ Voz"]);
+  else if (subtab === "voz") subtab = "resumen";
   let cuerpo = "";
   if (subtab === "tareas") cuerpo = listaTareas(a.tareas, false) + formTarea(a);
   else if (subtab === "entregas") cuerpo = a.entregas.length ? a.entregas.map((e) => tarjetaEntrega(e, false)).join("") : `<p class="vacio">Aún no entrega nada. Pulsa «Poner a trabajar en Claude».</p>`;
   else if (subtab === "chat") cuerpo = vistaChat(a);
+  else if (subtab === "voz") cuerpo = vistaVoz(a);
   else cuerpo = resumenAgente(a);
   return `<section class="card of-panel" style="--c:${a.color}">
     <div class="of-panel-top">
@@ -564,9 +571,69 @@ function tarjetaEntrega(e, conAgente) {
           <input class="of-cambio" data-para="${e.id}" maxlength="2000" placeholder="¿Qué cambiarías? (opcional)" aria-label="Cambios">
           <button class="btn sec" data-acc="cambios" data-id="${e.id}">Pedir cambios</button>` : ""}
         <button class="btn chico sec" data-acc="copiar" data-id="${e.id}">📋 Copiar</button>
+        ${CON_VOZ.includes(e.agente) ? `<button class="btn chico sec" data-acc="voz-e" data-id="${e.id}">🎙️ Pasar a voz</button>` : ""}
         <button class="btn chico sec of-borrar" data-acc="borrar-e" data-id="${e.id}">Borrar</button>
       </div>` : ""}
   </article>`;
+}
+
+// ---------------------------------------------------------------- voz con ElevenLabs
+async function cargarVoz() {
+  if (vozCargando) return;
+  vozCargando = true;
+  try { voz = await api("/api/oficina/voz"); } catch (e) { voz = { conectado: false, audios: [], error: e.message }; }
+  vozCargando = false;
+  if (subtab === "voz") pintar();
+}
+async function accionVoz(ruta, cuerpo, msg) {
+  try { const r = await api(ruta, cuerpo); voz = r.voz; pintar(); if (msg) toast(msg); return r.res || {}; }
+  catch (e) { toast(e.message); return null; }
+}
+const limpiarMd = (t) => String(t || "").split("\n").filter((l) => !/^\s*\|?\s*:?-{2,}/.test(l) && !/^\s*[-*_]{3,}\s*$/.test(l))
+  .map((l) => l.replace(/^#{1,6}\s*/, "").replace(/^\s*[-*+]\s+/, "").replace(/\*\*|__|`/g, "").replace(/^\|(.*)\|$/, (m, c) => c.split("|").map((x) => x.trim()).filter(Boolean).join(" · ")))
+  .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+
+function vistaVoz(a) {
+  if (!voz) { cargarVoz(); return `<p class="vacio">Cargando ElevenLabs…</p>`; }
+  if (!voz.conectado) return `<div class="of-voz">
+      <p class="of-mision">Conecta tu cuenta de <b>ElevenLabs</b> para que ${esc(a.nombre)} convierta sus guiones en voz y puedas descargar el audio para tus videos.</p>
+      <ol class="of-pasos">
+        <li>Entra a <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io → Settings → API Keys</a>.</li>
+        <li>Toca <b>«Create API Key»</b>, ponle de nombre <b>Mi Oficina</b> y dale acceso a <b>Text to Speech</b> y <b>Voices</b> (lo demás puede quedar sin acceso).</li>
+        <li>Copia la clave y pégala aquí abajo. Solo se muestra una vez.</li>
+      </ol>
+      <form class="of-form fila" data-form="voz-clave"><input name="clave" type="password" autocomplete="off" required placeholder="Pega aquí tu clave de ElevenLabs" aria-label="Clave de ElevenLabs">
+        <button class="btn" type="submit">Conectar</button></form>
+      <p class="of-nota">🔒 La clave se guarda solo en tu servidor, nunca se vuelve a mostrar y sirve para Vera y Ana. No la mandes por ningún chat.</p>
+      ${voz.error ? `<p class="of-alerta">${esc(voz.error)}</p>` : ""}</div>`;
+  const u = voz.uso, mia = (voz.agentes || {})[a.id];
+  const uso = u && u.limite ? `<div class="of-barra"><span>Créditos del mes</span><i style="--p:${Math.min(100, Math.round(100 * u.usados / u.limite))}%"></i><b>${u.usados.toLocaleString("es-PE")} / ${u.limite.toLocaleString("es-PE")}</b></div>` : "";
+  const opciones = (voz.voces || []).map((v) => `<option value="${esc(v.id)}"${mia && mia.id === v.id ? " selected" : ""}>${esc(v.nombre)}${v.desc ? " · " + esc(v.desc) : ""}</option>`).join("");
+  const modelos = (voz.modelos || []).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join("");
+  const txt = vozTexto[a.id] || "";
+  const audios = (voz.audios || []).filter((x) => x.agente === a.id);
+  return `<div class="of-voz">
+    ${voz.error ? `<p class="of-alerta">${esc(voz.error)}</p>` : ""}
+    <p class="of-mini-t">ElevenLabs conectado ✓ ${u && u.plan ? `· plan ${esc(u.plan)}` : ""}</p>${uso}
+    <div class="of-form of-form-g"><label class="of-mini-t" style="margin:0">Voz de ${esc(a.nombre)}</label>
+      <select data-voz-sel="${a.id}" aria-label="Voz">${opciones}</select>
+      ${mia && mia.muestra ? `<audio class="of-muestra" controls preload="none" src="${esc(mia.muestra)}"></audio>` : "<span></span>"}</div>
+    <form class="of-form" data-form="voz-gen" data-ag="${a.id}">
+      <input name="titulo" maxlength="120" placeholder="Nombre del audio (ej. Guion video 1)" aria-label="Nombre del audio">
+      <textarea name="texto" rows="7" maxlength="5000" required placeholder="Pega aquí lo que ${esc(a.nombre)} debe narrar. Tip: solo la narración, sin indicaciones de cámara." aria-label="Texto">${esc(txt)}</textarea>
+      <div class="of-voz-pie"><small class="of-cuenta">${txt.length} / 5000 letras · cada letra gasta 1 crédito</small>
+        <select name="modelo" aria-label="Calidad">${modelos}</select>
+        <button class="btn" type="submit">🎙️ Generar audio</button></div>
+    </form>
+    <p class="of-mini-t">Audios de ${esc(a.nombre)}</p>
+    ${audios.length ? `<ul class="of-audios">${audios.map((x) => `<li><div><b>${esc(x.titulo)}</b><small>${esc(fecha(x.creado))} · voz ${esc(x.voz)} · ${x.letras} letras</small></div>
+        <audio controls preload="none" src="/oficina/audio/${x.id}.mp3"></audio>
+        <div class="of-audio-acc"><a class="btn chico sec" href="/oficina/audio/${x.id}.mp3?descargar=1">⬇ Descargar</a>
+        <button class="btn chico sec of-borrar" data-acc="voz-borrar" data-id="${x.id}">Borrar</button></div></li>`).join("")}</ul>`
+      : `<p class="vacio">Aún no hay audios. Escribe un texto arriba o abre una entrega y toca «🎙️ Pasar a voz».</p>`}
+    <p class="of-nota">Plan gratis de ElevenLabs: unos 10 000 créditos al mes y <b>sin permiso para uso comercial</b>; para monetizar videos con estas voces necesitas un plan de pago.
+      ${voz.desde_variable ? "" : `<button class="btn chico sec" data-acc="voz-salir">Desconectar ElevenLabs</button>`}</p>
+  </div>`;
 }
 
 function vistaChat(a) {
@@ -660,7 +727,24 @@ $("#of-cuerpo").addEventListener("click", async (e) => {
     try { await navigator.clipboard.writeText(en.contenido); toast("Copiado"); } catch (err) { toast("No se pudo copiar"); }
     return;
   }
+  if (acc === "voz-e") {
+    const en = of.agentes.flatMap((a) => a.entregas).find((x) => x.id === id);
+    if (en) { vozTexto[en.agente] = limpiarMd(en.contenido).slice(0, 5000); sel = en.agente; guardar("sel", sel); tab = "oficina"; guardar("tab", tab); subtab = "voz"; abierta = null; pintar();
+      toast(en.contenido.length > 5000 ? "Texto copiado (recortado a 5000 letras): deja solo la narración" : "Revisa el texto y toca «Generar audio»"); }
+    return;
+  }
+  if (acc === "voz-borrar") { if (confirm("¿Borrar este audio?")) await accionVoz(`/api/oficina/voz/audios/${id}`, {}, "Audio borrado"); return; }
+  if (acc === "voz-salir") { if (confirm("¿Desconectar ElevenLabs? Tus audios se quedan.")) await accionVoz("/api/oficina/voz/desconectar", {}, "ElevenLabs desconectado"); return; }
   if (acc === "copiar-url") { try { await navigator.clipboard.writeText(conector); toast("Enlace copiado"); } catch (err) { toast("No se pudo copiar"); } }
+});
+
+$("#of-cuerpo").addEventListener("change", async (e) => {
+  const s = e.target.closest("[data-voz-sel]");
+  if (s) await accionVoz("/api/oficina/voz/elegir", { agente: s.dataset.vozSel, voz: s.value }, "Voz cambiada");
+});
+$("#of-cuerpo").addEventListener("input", (e) => {
+  const f = e.target.closest("form[data-form=voz-gen]");
+  if (f && e.target.name === "texto") { vozTexto[f.dataset.ag] = e.target.value; const c = f.querySelector(".of-cuenta"); if (c) c.textContent = `${e.target.value.length} / 5000 letras · cada letra gasta 1 crédito`; }
 });
 
 $("#of-cuerpo").addEventListener("keydown", (e) => {
@@ -675,6 +759,14 @@ $("#of-cuerpo").addEventListener("submit", async (e) => {
   if (f.dataset.form === "tarea") {
     const r = await accion("/api/oficina/tareas", { agente: d.agente || f.dataset.ag, titulo: d.titulo, detalle: d.detalle || "" }, "Encargo creado");
     if (r && tab === "oficina") { subtab = "tareas"; pintar(); }
+  } else if (f.dataset.form === "voz-clave") {
+    const r = await accionVoz("/api/oficina/voz/conectar", { clave: d.clave }, "¡ElevenLabs conectado!");
+    if (!r && boton && document.body.contains(boton)) boton.disabled = false;
+  } else if (f.dataset.form === "voz-gen") {
+    vozTexto[f.dataset.ag] = d.texto;
+    if (boton) boton.textContent = "Generando… (puede tardar)";
+    const r = await accionVoz("/api/oficina/voz/generar", { agente: f.dataset.ag, texto: d.texto, titulo: d.titulo, modelo: d.modelo }, "🎙️ ¡Audio listo!");
+    if (r) { vozTexto[f.dataset.ag] = ""; pintar(); }
   } else if (f.dataset.form === "msg") {
     const r = await accion("/api/oficina/mensajes", { agente: f.dataset.ag, texto: d.texto }, "Mensaje enviado");
     if (r) { const c = $(".of-chat"); if (c) c.scrollTop = c.scrollHeight; const i = $(".of-form.fila input"); if (i) i.focus(); }

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import secrets
 from datetime import date, datetime, timedelta
 from functools import wraps
@@ -30,6 +31,7 @@ from .estudio import ErrorEstudio, PlanEstudio
 from .juego import ErrorJuego, Juego
 from .rutina import TIPOS as TIPOS_RUTINA, ErrorRutina, Rutinas, armar as armar_rutina
 from .oficina import ErrorOficina, Oficina, reporte_pendientes
+from .voces import ErrorVoz, Voces
 
 EN_SERVIDOR = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("EN_SERVIDOR"))
 if not EN_SERVIDOR:
@@ -1181,6 +1183,7 @@ if __name__ == "__main__":
 # ---------------------------------------------------------------- Mi Oficina IA: API
 
 oficina = Oficina(cfg.carpeta_datos)
+voces = Voces(cfg.carpeta_datos)
 _reportes_cache: dict = {"t": None, "datos": None}
 
 
@@ -1321,6 +1324,66 @@ def api_oficina_agente(aid):
     if "pausa" in d:
         return _oficina(lambda: oficina.pausar(aid, bool(d["pausa"])))
     return _oficina(lambda: oficina.marcar_visto(aid))
+
+
+# ---- voces con ElevenLabs (Vera y Ana)
+def _voz(fn):
+    try:
+        res = fn()
+    except ErrorVoz as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(res=res, voz=voces.estado())
+
+
+@app.get("/api/oficina/voz")
+@requiere_login
+def api_oficina_voz():
+    return jsonify(voces.estado())
+
+
+@app.post("/api/oficina/voz/conectar")
+@requiere_login
+def api_voz_conectar():
+    return _voz(lambda: voces.conectar((request.json or {}).get("clave")))
+
+
+@app.post("/api/oficina/voz/desconectar")
+@requiere_login
+def api_voz_desconectar():
+    return _voz(voces.desconectar)
+
+
+@app.post("/api/oficina/voz/elegir")
+@requiere_login
+def api_voz_elegir():
+    d = request.json or {}
+    return _voz(lambda: voces.elegir_voz(d.get("agente"), d.get("voz")))
+
+
+@app.post("/api/oficina/voz/generar")
+@requiere_login
+def api_voz_generar():
+    d = request.json or {}
+    return _voz(lambda: voces.generar(d.get("agente"), d.get("texto"), d.get("titulo", ""), d.get("modelo", "")))
+
+
+@app.post("/api/oficina/voz/audios/<aid>")
+@requiere_login
+def api_voz_audio_borrar(aid):
+    return _voz(lambda: voces.borrar_audio(aid))
+
+
+@app.get("/oficina/audio/<aid>.mp3")
+@requiere_login
+def oficina_audio(aid):
+    from flask import abort, send_file
+    p = voces.ruta_audio(aid)
+    if not p:
+        abort(404)
+    a = voces.audio(aid) or {}
+    nombre = re.sub(r"[^A-Za-z0-9 _-]+", "", a.get("titulo", "audio"))[:50].strip() or "audio"
+    return send_file(p, mimetype="audio/mpeg", conditional=True, as_attachment=request.args.get("descargar") == "1",
+                     download_name=f"{a.get('agente', 'voz')} - {nombre}.mp3")
 
 
 @app.get("/api/oficina/conector")
