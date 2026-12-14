@@ -132,6 +132,9 @@ class Voces:
         clave = str(clave or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9_\-]{20,120}", clave):
             raise ErrorVoz("Esa no parece una clave de ElevenLabs. Cópiala completa desde elevenlabs.io → Settings → API Keys.")
+        if not clave.startswith("sk_"):
+            raise ErrorVoz("Pegaste el ID de la clave, no la clave. La clave empieza con «sk_» y ElevenLabs solo la muestra una vez, "
+                           "al crearla. Crea una clave nueva (Create API Key), cópiala en ese momento y pégala aquí.")
         voces = self._voces_api(clave)
         d = self._cargar()
         d["api_key"] = clave
