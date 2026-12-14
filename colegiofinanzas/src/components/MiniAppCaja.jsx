@@ -85,7 +85,9 @@ function Registro() {
   const tipos = u.permiso === "ingresos" ? ["ingreso"] : u.permiso === "gastos" ? ["gasto"] : ["ingreso", "gasto"];
   const [tipo, setTipo] = useState(tipos[0]);
   const [f, setF] = useState(VACIO);
-  const [fechaMov, setFechaMov] = useState(hoyISO);
+  const [fechaMov, setFechaMov] = useState("");   // "" = hoy (se calcula al registrar, aunque la app quede abierta varios días)
+  const [, setReloj] = useState(0);
+  useEffect(() => { const f = () => setReloj((n) => n + 1); document.addEventListener("visibilitychange", f); const t = setInterval(f, 60000); return () => { document.removeEventListener("visibilitychange", f); clearInterval(t); }; }, []);
   const [grados, setGrados] = useState(null);
   const [docentes, setDocentes] = useState(null);
   const [modoGasto, setModoGasto] = useState("general");
@@ -139,11 +141,11 @@ function Registro() {
     setEnviando(true); setError("");
     try {
       const cuerpo = esIngreso
-        ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, grado: f.grado, alumno: f.alumno, meses: f.meses, concepto: f.concepto, fecha: fechaMov }
-        : esDocente ? { tipo, monto, metodoPago: "Efectivo", docente: f.docente, meses: f.meses, nOperacion: f.nOperacion, fecha: fechaMov }
-        : { tipo, monto, metodoPago: "Efectivo", concepto: f.concepto, nOperacion: f.nOperacion, fecha: fechaMov };
+        ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, grado: f.grado, alumno: f.alumno, meses: f.meses, concepto: f.concepto, fecha: fechaMov || hoyISO() }
+        : esDocente ? { tipo, monto, metodoPago: "Efectivo", docente: f.docente, meses: f.meses, nOperacion: f.nOperacion, fecha: fechaMov || hoyISO() }
+        : { tipo, monto, metodoPago: "Efectivo", concepto: f.concepto, nOperacion: f.nOperacion, fecha: fechaMov || hoyISO() };
       await registrar(cuerpo);
-      setF({ ...VACIO, grado: f.grado, metodoPago: f.metodoPago, meses: esDocente ? f.meses : [] }); setBuscar("");
+      setF({ ...VACIO, grado: f.grado, metodoPago: f.metodoPago, meses: esDocente ? f.meses : [] }); setBuscar(""); setFechaMov("");
       setHecho(true); setTimeout(() => setHecho(false), 3500); window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) { setError(err.message); }
     setEnviando(false);
@@ -281,7 +283,7 @@ function Registro() {
         )}
         <div className="grid grid-cols-2 gap-2">
           <label className="min-w-0"><span className="label">Fecha</span>
-            <input type="date" className="field block w-full min-w-0 max-w-full appearance-none" value={fechaMov} max={hoyISO()} onChange={(e) => setFechaMov(e.target.value || hoyISO())} /></label>
+            <input type="date" className="field block w-full min-w-0 max-w-full appearance-none" value={fechaMov || hoyISO()} max={hoyISO()} onChange={(e) => setFechaMov(e.target.value === hoyISO() ? "" : e.target.value)} /></label>
           <label className="min-w-0"><span className="label">N.° operación</span>
             <input className="field" maxLength={40} value={f.nOperacion} onChange={(e) => setF({ ...f, nOperacion: e.target.value })} placeholder="Opcional" /></label>
         </div>
