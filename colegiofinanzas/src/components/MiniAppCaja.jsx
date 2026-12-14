@@ -15,10 +15,17 @@ export default function MiniAppCaja({ incrustada = false }) {
     const t = setInterval(() => { if (!document.hidden) cargarCaja(); }, 30000);
     return () => clearInterval(t);
   }, [cargarCaja]);
+  // Al volver a la app sin versión nueva: se refrescan datos y fecha al instante, sin recargar la página
+  const [vuelta, setVuelta] = useState(0);
+  useEffect(() => {
+    const f = () => { cargarCaja(); setVuelta((n) => n + 1); };
+    window.addEventListener("cf-refrescar", f);
+    return () => window.removeEventListener("cf-refrescar", f);
+  }, [cargarCaja]);
 
   return (
     <div className={incrustada ? "" : "mx-auto min-h-screen max-w-md px-3 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"}>
-      {!caja.listo ? <p className="p-16 text-center text-sm text-slate-500">Cargando…</p> : caja.usuario ? <Registro /> : <Ingreso />}
+      {!caja.listo ? <p className="p-16 text-center text-sm text-slate-500">Cargando…</p> : caja.usuario ? <Registro key={vuelta} /> : <Ingreso />}
     </div>
   );
 }

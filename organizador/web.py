@@ -391,6 +391,14 @@ from .colegio import guardar_conexion_google as colegio_guardar_conexion  # noqa
 app.register_blueprint(colegio_bp)
 
 
+@app.after_request
+def _cache_assets_colegio(r):
+    # Los archivos compilados llevan su versión en el nombre: el celular puede guardarlos y abrir al instante
+    if request.path.startswith("/static/colegio/assets/") and r.status_code == 200:
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return r
+
+
 @app.route("/colegio")
 def colegio():
     """ColegioFinanzas OS: la app React compilada (colegiofinanzas/ -> static/colegio/)."""

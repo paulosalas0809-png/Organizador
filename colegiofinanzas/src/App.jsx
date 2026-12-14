@@ -9,25 +9,33 @@ import AdminDashboard from "./components/AdminDashboard.jsx";
 //   /colegio            → Panel Directivo, protegido por el PIN de Dirección
 // Versión que está corriendo (nombre del archivo compilado) y aviso/recarga cuando se publica otra.
 const miVersion = () => (document.querySelector('script[src*="/assets/index-"]')?.getAttribute("src") || "").split("/").pop();
-// Al volver a la app de caja (después de 30 s fuera, o si cambió el día) se recarga entera,
-// igual que si se abriera de nuevo: así siempre entra actualizada y con la fecha de hoy.
+// Al volver a la app de caja (después de 30 s fuera, o si cambió el día): si hay versión nueva se recarga;
+// si no, se refrescan los datos y la fecha al instante, sin recargar la página.
 function useRecargarAlEntrar(activo) {
   useEffect(() => {
     if (!activo) return undefined;
     const diaDe = () => new Date().toDateString();
-    const dia = diaDe();
+    let dia = diaDe();
     let salio = 0;
-    const cambio = () => {
+    const recargar = () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("r", String(Date.now()));
+      window.location.replace(url.toString());
+    };
+    const cambio = async () => {
       if (document.visibilityState === "hidden") { salio = Date.now(); return; }
       const fuera = salio ? Date.now() - salio : 0;
-      if ((fuera > 30000 || diaDe() !== dia) && !window.__cfOcupado) {
-        const url = new URL(window.location.href);
-        url.searchParams.set("r", String(Date.now()));
-        window.location.replace(url.toString());
-      }
+      if (!(fuera > 30000 || diaDe() !== dia) || window.__cfOcupado) return;
+      dia = diaDe();
+      window.dispatchEvent(new Event("cf-refrescar"));          // al instante: datos y fecha de hoy
+      try {
+        const html = await (await fetch(`${window.location.pathname}?v=${Date.now()}`, { cache: "no-store" })).text();
+        const m = html.match(/assets\/(index-[\w-]+\.js)/);
+        if (m && m[1] !== miVersion() && !window.__cfOcupado) recargar();   // solo si hay versión nueva
+      } catch (e) { /* sin conexión: se queda como está */ }
     };
-    document.addEventListener("visibilitychange", cambio);
     const volvio = (e) => { if (e.persisted) { salio = 1; cambio(); } };   // restaurada desde la memoria del navegador
+    document.addEventListener("visibilitychange", cambio);
     window.addEventListener("pageshow", volvio);
     return () => { document.removeEventListener("visibilitychange", cambio); window.removeEventListener("pageshow", volvio); };
   }, [activo]);
