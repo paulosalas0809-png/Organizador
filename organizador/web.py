@@ -394,7 +394,9 @@ app.register_blueprint(colegio_bp)
 @app.route("/colegio")
 def colegio():
     """ColegioFinanzas OS: la app React compilada (colegiofinanzas/ -> static/colegio/)."""
-    return app.send_static_file("colegio/index.html")
+    r = app.send_static_file("colegio/index.html")
+    r.headers["Cache-Control"] = "no-cache"           # el celular siempre pide la versión publicada más reciente
+    return r
 
 
 @app.route("/manifest.webmanifest")

@@ -75,6 +75,7 @@ function Ingreso() {
 }
 
 const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const diaCorto = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-PE", { day: "numeric", month: "short" });
 const VACIO = { monto: "", metodoPago: "BCP", concepto: "", nOperacion: "", grado: "", alumno: "", meses: [], docente: "", nota: "" };
 const MESES_PLANILLA = MESES_PAGO.filter((m) => m !== "Matrícula");
 const corto = (m) => (m === "Matrícula" ? "Matríc." : m === "Setiembre" ? "Set." : m === "Noviembre" ? "Nov." : m === "Diciembre" ? "Dic." : m);
@@ -88,6 +89,7 @@ function Registro() {
   const [f, setF] = useState(VACIO);
   const [fechaMov, setFechaMov] = useState("");   // "" = hoy (se calcula al registrar, aunque la app quede abierta varios días)
   const [, setReloj] = useState(0);
+  useEffect(() => { window.__cfOcupado = Boolean(f.monto || f.concepto || f.alumno || f.docente || f.nOperacion); });
   useEffect(() => { const f = () => setReloj((n) => n + 1); document.addEventListener("visibilitychange", f); const t = setInterval(f, 60000); return () => { document.removeEventListener("visibilitychange", f); clearInterval(t); }; }, []);
   const [grados, setGrados] = useState(null);
   const [docentes, setDocentes] = useState(null);
@@ -306,6 +308,7 @@ function Registro() {
           <label className="min-w-0"><span className="label">N.° operación</span>
             <input className="field" maxLength={40} value={f.nOperacion} onChange={(e) => setF({ ...f, nOperacion: e.target.value })} placeholder="Opcional" /></label>
         </div>
+        {fechaMov && <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Ojo: este registro va con fecha <b>{diaCorto(fechaMov)}</b>, no de hoy. Si es de hoy, vuelve a poner la fecha de hoy.</p>}
 
         {resumen && (
           <div className={`rounded-xl px-3 py-2.5 text-sm ${esIngreso ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200" : "bg-coral-50 text-coral-700 dark:bg-coral-500/10 dark:text-coral-400"}`}>
@@ -314,7 +317,7 @@ function Registro() {
         )}
         {error && <p className="rounded-xl bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400">{error}</p>}
         <button disabled={enviando || pasaTope} className={`flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold text-white transition disabled:opacity-50 ${hecho ? "bg-slate-900 dark:bg-slate-700" : esIngreso ? "bg-emerald-600 hover:bg-emerald-500" : "bg-coral-500 hover:bg-coral-600"}`}>
-          {hecho ? <><Check size={20} />Registrado</> : enviando ? "Enviando…" : `Registrar ${esIngreso ? "ingreso" : "gasto"}${monto > 0 ? ` de ${soles(monto)}` : ""}`}
+          {hecho ? <><Check size={20} />Registrado</> : enviando ? "Enviando…" : `Registrar ${esIngreso ? "ingreso" : "gasto"}${monto > 0 ? ` de ${soles(monto)}` : ""} · ${fechaMov ? diaCorto(fechaMov) : `hoy ${diaCorto(hoyISO())}`}`}
         </button>
       </form>
 

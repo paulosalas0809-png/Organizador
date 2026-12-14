@@ -7,6 +7,32 @@ import AdminDashboard from "./components/AdminDashboard.jsx";
 // Dos entornos separados por URL:
 //   /colegio?view=caja  → solo la Mini-App de registro (personal autorizado)
 //   /colegio            → Panel Directivo, protegido por el PIN de Dirección
+// Versión que está corriendo (nombre del archivo compilado) y aviso/recarga cuando se publica otra.
+const miVersion = () => (document.querySelector('script[src*="/assets/index-"]')?.getAttribute("src") || "").split("/").pop();
+function useAutoActualizar() {
+  const [nueva, setNueva] = useState(false);
+  useEffect(() => {
+    const actual = miVersion();
+    if (!actual) return undefined;                       // en desarrollo no hay archivo compilado
+    const revisar = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const html = await (await fetch(`${window.location.pathname}?v=${Date.now()}`, { cache: "no-store" })).text();
+        const m = html.match(/assets\/(index-[\w-]+\.js)/);
+        if (m && m[1] !== actual) {
+          if (window.__cfOcupado) setNueva(true);         // a medio registrar: no se pierde lo escrito
+          else window.location.reload();
+        }
+      } catch (e) { /* sin conexión: se revisa la próxima vez */ }
+    };
+    revisar();
+    document.addEventListener("visibilitychange", revisar);
+    const t = setInterval(revisar, 5 * 60000);
+    return () => { document.removeEventListener("visibilitychange", revisar); clearInterval(t); };
+  }, []);
+  return nueva;
+}
+
 const vistaInicial = () => (new URLSearchParams(window.location.search).get("view") === "caja" ? "caja" : "admin");
 
 export default function App() {
@@ -18,6 +44,7 @@ export default function App() {
   });
   // El enlace ?view=caja queda fijo en ese modo: no ofrece ningún camino hacia el panel
   const soloCaja = vistaInicial() === "caja";
+  const versionNueva = useAutoActualizar();
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", oscuro);
@@ -47,6 +74,11 @@ export default function App() {
 
   return (
     <div className="min-h-full">
+      {versionNueva && (
+        <button onClick={() => window.location.reload()} className="sticky top-0 z-50 block w-full bg-indigo-600 px-4 py-2.5 text-center text-sm font-semibold text-white">
+          Hay una versión nueva de la app · toca aquí para actualizar
+        </button>
+      )}
       {contenido}
       {aviso && (
         <div role="status" className={`fixed bottom-5 left-1/2 z-50 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-lg ${aviso.tipo === "error" ? "bg-coral-600" : "bg-slate-900 dark:bg-slate-700"}`}>
