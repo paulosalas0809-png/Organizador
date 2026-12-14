@@ -152,6 +152,11 @@ def contexto_general(g: Google, cfg: Config, ahora: datetime, tareas: list[Tarea
     lineas += ["", "COMPLETADAS HOY: " + (", ".join(completadas) if completadas else "ninguna todavía")]
     from .estudio import PlanEstudio
     lineas += ["", PlanEstudio(cfg.carpeta_datos).texto(hoy, dias_semana=DIAS)]
+    from .juego import Juego
+    try:
+        lineas += ["", Juego(cfg.carpeta_datos).texto(ahora)]
+    except Exception:  # noqa: BLE001 — el juego nunca debe impedir que el agente responda
+        pass
     return "\n".join(lineas)
 
 
@@ -214,6 +219,8 @@ class Agente:
             t = agente._tarea(numero)
             agente.g.completar_tarea_id(t.lista_id, t.id)
             agente.acciones.append(f"✅ Completada: {t.titulo}")
+            from .juego import Juego
+            Juego(agente.cfg.carpeta_datos).actividad("tarea", f"{t.lista_id}:{t.id}", agente.ahora.date(), t.titulo)
             return "ok"
 
         def reprogramar_tarea(numero: int, nueva_fecha: str) -> str:

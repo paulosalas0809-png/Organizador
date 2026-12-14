@@ -9,6 +9,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import secrets
 from datetime import date, datetime, timedelta
 from functools import wraps
@@ -27,6 +28,10 @@ from .google_api import SCOPES, EscrituraDesactivada, Google, Tarea, guardar_per
 from .agente import Agente, ErrorIA, Metas, gemini_disponible, hablar, motivacion_del_dia, plan_con_gemini, transcribir
 from .planificador import DIAS, construir_contexto, conversar, generar_plan, plan_sin_ia
 from .estudio import ErrorEstudio, PlanEstudio
+from .juego import ErrorJuego, Juego
+from .rutina import TIPOS as TIPOS_RUTINA, ErrorRutina, Rutinas, armar as armar_rutina
+from .oficina import ErrorOficina, Oficina, reporte_pendientes
+from .voces import ErrorVoz, Voces
 
 EN_SERVIDOR = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("EN_SERVIDOR"))
 if not EN_SERVIDOR:
@@ -39,6 +44,7 @@ cfg.carpeta_datos.mkdir(parents=True, exist_ok=True)
 ARCHIVO_TOKEN = cfg.carpeta_datos / "google_token.json"
 metas = Metas(cfg.carpeta_datos)
 estudio = PlanEstudio(cfg.carpeta_datos)
+juego = Juego(cfg.carpeta_datos)
 
 TIPOS_AGENDABLES = {"tarea", "enfoque", "rutina"}
 ICONOS = {"tarea": "✅", "evento": "📅", "descanso": "☕", "enfoque": "🎯", "rutina": "🔁"}
@@ -147,7 +153,8 @@ def requiere_login(f):
         if not session.get("ok"):
             if request.path.startswith("/api/"):
                 return jsonify(error="Sesión cerrada, vuelve a entrar."), 401
-            return redirect(url_for("login"))
+            return redirect(url_for("ciudad_entrar" if request.path.startswith("/ciudad") else
+                                    "oficina_entrar" if request.path.startswith("/oficina") else "login"))
         try:
             return f(*a, **kw)
         except PermissionError:
@@ -194,6 +201,86 @@ def login():
             return redirect(url_for("inicio"))
         error = "Contraseña incorrecta."
     return render_template("entrar.html", error=error)
+
+
+# ---------------------------------------------------------------- Mi Ciudad (app aparte, misma contraseña)
+
+APP_CIUDAD = {"titulo": "Mi Ciudad", "lema": "Hábitos, misiones y una ciudad que crece contigo", "icono": "ciudad/icono.svg",
+              "manifest": "/ciudad/manifest.webmanifest", "color": "#065f46", "clase": "mc", "css": "ciudad/app.css"}
+
+
+@app.route("/ciudad/entrar", methods=["GET", "POST"])
+def ciudad_entrar():
+    clave = os.getenv("APP_PASSWORD", "").strip()
+    error = None
+    if not clave:
+        error = "Falta configurar APP_PASSWORD en el servidor."
+    elif request.method == "POST":
+        if hmac.compare_digest(request.form.get("clave", "").strip(), clave):
+            session.permanent = True
+            session["ok"] = True
+            return redirect(url_for("ciudad"))
+        error = "Contraseña incorrecta."
+    return render_template("entrar.html", error=error, app_info=APP_CIUDAD)
+
+
+@app.route("/ciudad")
+@requiere_login
+def ciudad():
+    return render_template("ciudad.html")
+
+
+@app.route("/ciudad/salir")
+def ciudad_salir():
+    session.clear()
+    return redirect(url_for("ciudad_entrar"))
+
+
+@app.route("/ciudad/manifest.webmanifest")
+def ciudad_manifest():
+    r = app.send_static_file("ciudad/manifest.webmanifest")
+    r.mimetype = "application/manifest+json"
+    return r
+
+
+# ---------------------------------------------------------------- Mi Oficina IA (app aparte, misma contraseña)
+
+APP_OFICINA = {"titulo": "Mi Oficina IA", "lema": "Tus 8 agentes de IA trabajando para ti", "icono": "oficina/icono.svg",
+               "manifest": "/oficina/manifest.webmanifest", "color": "#1e1b4b", "clase": "of", "css": "oficina/oficina.css"}
+
+
+@app.route("/oficina/entrar", methods=["GET", "POST"])
+def oficina_entrar():
+    clave = os.getenv("APP_PASSWORD", "").strip()
+    error = None
+    if not clave:
+        error = "Falta configurar APP_PASSWORD en el servidor."
+    elif request.method == "POST":
+        if hmac.compare_digest(request.form.get("clave", "").strip(), clave):
+            session.permanent = True
+            session["ok"] = True
+            return redirect(url_for("oficina_app"))
+        error = "Contraseña incorrecta."
+    return render_template("entrar.html", error=error, app_info=APP_OFICINA)
+
+
+@app.route("/oficina")
+@requiere_login
+def oficina_app():
+    return render_template("oficina.html")
+
+
+@app.route("/oficina/salir")
+def oficina_salir():
+    session.clear()
+    return redirect(url_for("oficina_entrar"))
+
+
+@app.route("/oficina/manifest.webmanifest")
+def oficina_manifest():
+    r = app.send_static_file("oficina/manifest.webmanifest")
+    r.mimetype = "application/manifest+json"
+    return r
 
 
 @app.route("/salir")
@@ -296,31 +383,6 @@ def google_callback():
 @requiere_login
 def inicio():
     return render_template("index.html")
-
-
-@app.route("/careeros")
-def careeros():
-    """CareerOS: app independiente que guarda sus datos en el navegador (no usa el servidor)."""
-    return app.send_static_file("careeros.html")
-
-
-@app.get("/api/finvital/datos")
-@requiere_login
-def api_finvital_datos():
-    """Datos reales del dueño (gastos, calorías, gym y cargas). Solo con sesión iniciada."""
-    archivo = os.path.join(os.path.dirname(__file__), "finvital_datos.json")
-    if not os.path.exists(archivo):
-        return jsonify(error="Todavía no hay datos guardados."), 404
-    with open(archivo, encoding="utf-8") as f:
-        respuesta = app.response_class(f.read(), mimetype="application/json")
-    respuesta.headers["Cache-Control"] = "no-store"
-    return respuesta
-
-
-@app.route("/finvital")
-def finvital():
-    """FinVital OS: tablero personal que guarda sus datos en el navegador (no usa el servidor)."""
-    return app.send_static_file("finvital.html")
 
 
 from .colegio import bp as colegio_bp  # noqa: E402
@@ -468,10 +530,13 @@ def api_estudio():
 @requiere_login
 def api_estudio_marcar(bloque_id):
     try:
-        estudio.editar_bloque(bloque_id, {"hecho": bool((request.json or {}).get("hecho", True))})
+        antes, b = estudio.editar_bloque(bloque_id, {"hecho": bool((request.json or {}).get("hecho", True))})
     except ErrorEstudio as e:
         return jsonify(error=str(e)), 404
-    return jsonify(hoy=ahora().date().isoformat(), **estudio.cargar())
+    premio = None
+    if b.get("hecho") and not antes.get("hecho") and b.get("tipo", "estudio") == "estudio":
+        premio = juego.actividad("estudio", b["id"], ahora().date(), b.get("titulo", ""), PlanEstudio.minutos(b))
+    return jsonify(hoy=ahora().date().isoformat(), premio=premio, **estudio.cargar())
 
 
 @app.post("/api/estudio/cursos")
@@ -496,10 +561,11 @@ def api_estudio_sesion():
     """Registra una sesión ya hecha de un curso (termina ahora)."""
     d = request.json or {}
     try:
-        estudio.registrar_sesion(d.get("materia", ""), d.get("minutos"), ahora(), d.get("titulo", ""))
+        b = estudio.registrar_sesion(d.get("materia", ""), d.get("minutos"), ahora(), d.get("titulo", ""))
     except ErrorEstudio as e:
         return jsonify(error=str(e)), 400
-    return jsonify(hoy=ahora().date().isoformat(), **estudio.cargar())
+    premio = juego.actividad("estudio", b["id"], ahora().date(), b.get("titulo", ""), PlanEstudio.minutos(b))
+    return jsonify(hoy=ahora().date().isoformat(), premio=premio, **estudio.cargar())
 
 
 @app.delete("/api/estudio/bloques/<bloque_id>")
@@ -517,6 +583,310 @@ def api_estudio_borrar(bloque_id):
             except (PermissionError, EscrituraDesactivada, HttpError):
                 aviso = "Se quitó de Orga, pero sigue en tu Google Calendar (los cambios en Calendar están desactivados o Google no respondió)."
     return jsonify(hoy=ahora().date().isoformat(), aviso=aviso, **estudio.cargar())
+
+
+# ---------------------------------------------------------------- Mi ciudad (hábitos y juego)
+
+
+def _juego(fn):
+    """Ejecuta un cambio del juego y devuelve el premio y el estado nuevo."""
+    try:
+        res = fn()
+    except (ErrorJuego, ValueError) as e:
+        return jsonify(error=str(e) if isinstance(e, ErrorJuego) else "Dato no válido."), 400
+    return jsonify(res=res, estado=juego.estado(ahora()))
+
+
+@app.get("/api/juego")
+@requiere_login
+def api_juego():
+    return jsonify(juego.estado(ahora()))
+
+
+@app.post("/api/juego/habitos")
+@requiere_login
+def api_juego_habito():
+    d = request.json or {}
+    return _juego(lambda: juego.guardar_habito(d, ahora().date())[0])
+
+
+@app.delete("/api/juego/habitos/<habito_id>")
+@requiere_login
+def api_juego_habito_borrar(habito_id):
+    return _juego(lambda: juego.borrar_habito(habito_id))
+
+
+@app.post("/api/juego/habitos/<habito_id>/marcar")
+@requiere_login
+def api_juego_marcar(habito_id):
+    d = request.json or {}
+    return _juego(lambda: juego.marcar_habito(habito_id, ahora().date(), d.get("dia"), d.get("modo", "completo"), bool(d.get("deshacer"))))
+
+
+@app.post("/api/juego/misiones")
+@requiere_login
+def api_juego_mision():
+    d = request.json or {}
+    return _juego(lambda: juego.crear_mision(d, ahora().date()))
+
+
+@app.post("/api/juego/misiones/<mision_id>/completar")
+@requiere_login
+def api_juego_mision_completar(mision_id):
+    return _juego(lambda: juego.completar_mision(mision_id, ahora().date()))
+
+
+@app.delete("/api/juego/misiones/<mision_id>")
+@requiere_login
+def api_juego_mision_borrar(mision_id):
+    return _juego(lambda: juego.borrar_mision(mision_id))
+
+
+@app.post("/api/juego/pildora")
+@requiere_login
+def api_juego_pildora():
+    return _juego(lambda: juego.leer_pildora(ahora().date()))
+
+
+@app.post("/api/juego/quiz")
+@requiere_login
+def api_juego_quiz():
+    respuestas = (request.json or {}).get("respuestas") or []
+    return _juego(lambda: juego.responder_quiz(ahora().date(), respuestas if isinstance(respuestas, list) else []))
+
+
+@app.post("/api/juego/comprar")
+@requiere_login
+def api_juego_comprar():
+    return _juego(lambda: juego.comprar(str((request.json or {}).get("item") or ""), ahora().date()))
+
+
+@app.post("/api/juego/recompensas")
+@requiere_login
+def api_juego_recompensa():
+    d = request.json or {}
+    return _juego(lambda: juego.guardar_recompensa(d.get("nombre"), d.get("costo")))
+
+
+@app.delete("/api/juego/recompensas/<recompensa_id>")
+@requiere_login
+def api_juego_recompensa_borrar(recompensa_id):
+    return _juego(lambda: juego.borrar_recompensa(recompensa_id))
+
+
+@app.post("/api/juego/descanso")
+@requiere_login
+def api_juego_descanso():
+    d = request.json or {}
+    return _juego(lambda: juego.avisar_descanso(d.get("fecha"), ahora().date(), bool(d.get("quitar"))))
+
+
+@app.post("/api/juego/diario")
+@requiere_login
+def api_juego_diario():
+    d = request.json or {}
+    return _juego(lambda: juego.guardar_reflexion(ahora().date(), d.get("animo"), d.get("texto", "")))
+
+
+@app.post("/api/juego/adviento")
+@requiere_login
+def api_juego_adviento():
+    return _juego(lambda: juego.abrir_adviento(ahora().date(), (request.json or {}).get("dia")))
+
+
+@app.post("/api/juego/ajustes")
+@requiere_login
+def api_juego_ajustes():
+    return _juego(lambda: juego.ajustes(request.json or {}))
+
+
+@app.post("/api/juego/habitos/<habito_id>/cantidad")
+@requiere_login
+def api_juego_cantidad(habito_id):
+    d = request.json or {}
+    return _juego(lambda: juego.registrar_cantidad(habito_id, ahora().date(), d.get("cantidad"), d.get("sumar", True) is not False, d.get("dia")))
+
+
+@app.post("/api/juego/habitos/<habito_id>/recaida")
+@requiere_login
+def api_juego_recaida(habito_id):
+    return _juego(lambda: juego.recaida(habito_id, ahora().date(), bool((request.json or {}).get("deshacer"))))
+
+
+# ---------------------------------------------------------------- rutina del día (Mi Ciudad)
+
+rutinas = Rutinas(cfg.carpeta_datos)
+
+
+def fecha_rutina(valor) -> date:
+    hoy = ahora().date()
+    t = str(valor or "").strip().lower()
+    if t in ("", "hoy"):
+        return hoy
+    if t in ("manana", "mañana"):
+        return hoy + timedelta(days=1)
+    try:
+        d = date.fromisoformat(t)
+    except ValueError:
+        raise ErrorRutina("La fecha debe ser «hoy», «mañana» o AAAA-MM-DD.") from None
+    if not hoy - timedelta(days=7) <= d <= hoy + timedelta(days=14):
+        raise ErrorRutina("La rutina se arma para hoy o hasta 14 días adelante.")
+    return d
+
+
+def rutina_crear(dia: date, opciones: dict) -> dict:
+    """Arma la rutina con las tareas de Google Tasks, los eventos y los hábitos de ese día."""
+    tareas, eventos, aviso = [], [], ""
+    try:
+        g = google()
+        tareas = g.tareas_pendientes()
+        eventos = g.eventos_del_dia(dia)
+    except PermissionError:
+        aviso = "Orga no está conectado a Google: armé la rutina solo con tus hábitos. Conéctalo en Orga para sumar tus tareas."
+    except (HttpError, RefreshError, OSError):
+        aviso = "No pude leer Google ahora: armé la rutina solo con tus hábitos."
+    r = armar_rutina(dia, ahora(), tareas, eventos, juego.habitos_para(dia, ahora().date()), opciones)
+    if aviso:
+        r["aviso"] = aviso
+    return rutinas.guardar(dia, r, "auto")
+
+
+def rutina_marcar(dia: date, bloque_id: str, hecho: bool = True) -> dict:
+    """Marca un bloque. Si es una tarea, la completa en Google Tasks; si es un hábito, lo marca en Mi Ciudad."""
+    hoy = ahora().date()
+    if dia > hoy and hecho:
+        raise ErrorRutina("No puedes cumplir bloques de un día que aún no llega.")
+    r, b = rutinas.marcar(dia, bloque_id, hecho)
+    res = {"xp": 0, "monedas": 0, "logros": [], "mensaje": ("Bloque cumplido: " if hecho else "Bloque desmarcado: ") + b["titulo"]}
+    if b["tipo"] == "tarea" and b.get("ref") and ":" in b["ref"]:
+        lista_id, tarea_id = b["ref"].split(":", 1)
+        try:
+            g = google()
+            (g.completar_tarea_id if hecho else g.reabrir_tarea)(lista_id, tarea_id)
+            res["mensaje"] += " (también en Google Tasks)."
+        except EscrituraDesactivada:
+            res["mensaje"] += " (Google Tasks está bloqueado con el candado: no la cambié allá)."
+        except (PermissionError, HttpError, RefreshError, OSError):
+            res["mensaje"] += " (no pude cambiarla en Google Tasks ahora)."
+        if hecho:
+            res = {**(juego.actividad("tarea", b["ref"], hoy, b["titulo"]) or res), "mensaje": res["mensaje"]}
+    elif b["tipo"] == "habito" and b.get("ref") and dia >= hoy - timedelta(days=1):
+        try:
+            m = juego.marcar_habito(b["ref"], hoy, dia.isoformat(), "completo", deshacer=not hecho)
+            res = {**m, "mensaje": res["mensaje"] + ". " + m.get("mensaje", "")}
+        except ErrorJuego:
+            pass
+    if hecho and Rutinas.avance(r)["completa"] and dia <= hoy:
+        extra = juego.premio_rutina(hoy, dia.isoformat())
+        if extra:
+            res["xp"] = res.get("xp", 0) + extra["xp"]
+            res["monedas"] = res.get("monedas", 0) + extra["monedas"]
+            res["logros"] = res.get("logros", []) + extra.get("logros", [])
+            res["rutina_completa"] = True
+            res["mensaje"] += " ¡Rutina del día cumplida! +40 XP y +25 monedas."
+    return res
+
+
+def rutina_calendario(dia: date) -> str:
+    r = rutinas.del_dia(dia)
+    if not r:
+        raise ErrorRutina("No hay rutina para ese día.")
+    g = google()
+    for eid in r.get("calendario", []):
+        try:
+            g.borrar_evento_organizador(eid)
+        except (HttpError, EscrituraDesactivada):
+            pass
+    ids = []
+    for b in r["bloques"]:
+        if b["tipo"] in ("evento", "comida"):
+            continue
+        ini = datetime.combine(dia, datetime.strptime(b["inicio"], "%H:%M").time(), cfg.zona)
+        fin = datetime.combine(dia, datetime.strptime(b["fin"], "%H:%M").time(), cfg.zona)
+        ids.append(g.crear_bloque(f"{TIPOS_RUTINA.get(b['tipo'], '')} {b['titulo']}".strip(), ini, fin, "Rutina de Mi Ciudad"))
+    rutinas.poner_calendario_ids(dia, ids)
+    return f"Puse {len(ids)} bloques de la rutina en tu Google Calendar."
+
+
+def _vista_rutina(dia: date) -> dict:
+    r = rutinas.del_dia(dia)
+    return {"fecha": dia.isoformat(), "rutina": r, "avance": Rutinas.avance(r), "hoy": ahora().date().isoformat(),
+            "hora": ahora().strftime("%H:%M"), "permisos": leer_permisos(cfg), "google": credenciales_google() is not None}
+
+
+def _rutina(fn, dia: date):
+    try:
+        res = fn()
+    except (ErrorRutina, ErrorJuego) as e:
+        return jsonify(error=str(e)), 400
+    except EscrituraDesactivada as e:
+        return jsonify(error=str(e)), 403
+    except PermissionError:
+        return jsonify(error="Orga no está conectado a Google. Conéctalo desde Orga."), 400
+    return jsonify(res=res, vista=_vista_rutina(dia), estado=juego.estado(ahora()))
+
+
+@app.get("/api/rutina")
+@requiere_login
+def api_rutina():
+    try:
+        return jsonify(_vista_rutina(fecha_rutina(request.args.get("fecha"))))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+
+
+@app.post("/api/rutina/crear")
+@requiere_login
+def api_rutina_crear():
+    d = request.json or {}
+    try:
+        dia = fecha_rutina(d.get("fecha"))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+    return _rutina(lambda: rutina_crear(dia, d), dia)
+
+
+@app.post("/api/rutina/bloque")
+@requiere_login
+def api_rutina_bloque():
+    d = request.json or {}
+    try:
+        dia = fecha_rutina(d.get("fecha"))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+    if d.get("quitar"):
+        return _rutina(lambda: rutinas.quitar(dia, str(d.get("id") or "")) and {"mensaje": "Bloque quitado."}, dia)
+    return _rutina(lambda: rutina_marcar(dia, str(d.get("id") or ""), d.get("hecho", True) is not False), dia)
+
+
+@app.post("/api/rutina/calendario")
+@requiere_login
+def api_rutina_calendario():
+    d = request.json or {}
+    try:
+        dia = fecha_rutina(d.get("fecha"))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+    return _rutina(lambda: {"mensaje": rutina_calendario(dia)}, dia)
+
+
+@app.post("/api/rutina/borrar")
+@requiere_login
+def api_rutina_borrar():
+    d = request.json or {}
+    try:
+        dia = fecha_rutina(d.get("fecha"))
+    except ErrorRutina as e:
+        return jsonify(error=str(e)), 400
+    return _rutina(lambda: rutinas.borrar(dia) and {"mensaje": "Rutina borrada."} or {"mensaje": "No había rutina."}, dia)
+
+
+@app.post("/api/juego/enfoque")
+@requiere_login
+def api_juego_enfoque():
+    """Un bloque de enfoque (pomodoro) terminado en la sección «Enfoque»."""
+    premio = juego.actividad("enfoque", ahora().strftime("%Y-%m-%dT%H:%M"), ahora().date())
+    return jsonify(premio=premio)
 
 
 @app.get("/api/permisos")
@@ -664,7 +1034,8 @@ def api_agenda_marcar():
     else:
         cumplidos.discard(evento_id)
     archivo_agenda(dia).write_text(json.dumps(sorted(cumplidos)))
-    return jsonify(ok=True)
+    premio = juego.actividad("evento", evento_id, dia, str(datos.get("titulo") or "")) if datos.get("hecho", True) else None
+    return jsonify(ok=True, premio=premio)
 
 
 @app.post("/api/tareas/completar")
@@ -672,7 +1043,8 @@ def api_agenda_marcar():
 def api_completar():
     datos = request.json or {}
     google().completar_tarea_id(datos["lista_id"], datos["id"])
-    return jsonify(ok=True)
+    premio = juego.actividad("tarea", f"{datos['lista_id']}:{datos['id']}", ahora().date(), str(datos.get("titulo") or ""))
+    return jsonify(ok=True, premio=premio)
 
 
 @app.post("/api/tareas/nueva")
@@ -806,3 +1178,217 @@ if __name__ == "__main__":
     puerto = int(os.getenv("PORT", "8000"))
     print(f"\n🌟 Organizador listo: abre http://localhost:{puerto} en tu navegador\n")
     app.run(host="0.0.0.0", port=puerto, debug=False)
+
+
+# ---------------------------------------------------------------- Mi Oficina IA: API
+
+oficina = Oficina(cfg.carpeta_datos)
+voces = Voces(cfg.carpeta_datos)
+_reportes_cache: dict = {"t": None, "datos": None}
+
+
+def datos_finanzas_paulo() -> dict:
+    """Finanzas personales: la hoja «FINANZAS PAULO» en vivo (con la conexión de Google que tiene permiso de
+    Sheets) o, si no se puede, la última copia guardada en finvital_datos.json. El colegio no se mezcla aquí."""
+    from . import finanzas_paulo
+    try:
+        return finanzas_paulo.leer_publica()
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("FINANZAS PAULO pública no disponible: %s", e)
+    try:
+        from . import colegio as _col
+        from . import colegio_sheets as _cs
+        creds = _cs.credenciales(_col.TOKEN_SHEETS)
+        if creds is not None:
+            return finanzas_paulo.leer_hoja(creds)
+    except Exception as e:  # noqa: BLE001
+        cuenta = ""
+        try:
+            cuenta = _col._cargar().get("config", {}).get("googleCuenta", "")
+        except Exception:  # noqa: BLE001
+            pass
+        app.logger.warning("No pude leer FINANZAS PAULO en vivo: %s %s (cuenta conectada: %s)",
+                           type(e).__name__, getattr(e, "status_code", ""), cuenta[:3] + "…" if cuenta else "ninguna")
+    try:
+        with open(os.path.join(os.path.dirname(__file__), "finvital_datos.json"), encoding="utf-8") as f:
+            copia = json.load(f)
+    except (OSError, ValueError):
+        copia = {}
+    return {"gastos": copia.get("gastos", []), "ingresos": [], "presupuestos": {}, "ahorro": {},
+            "fuente": "copia", "generado": copia.get("generado")}
+
+
+def reporte_lucia(hoy) -> dict:
+    from . import finanzas_paulo
+    try:
+        return finanzas_paulo.reporte(datos_finanzas_paulo(), hoy)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "cifras": [], "top": [], "texto": f"No pude leer tus finanzas personales ({type(e).__name__})."}
+
+
+def reporte_leo(hoy) -> dict:
+    """Finanzas del colegio (Google Sheets «FINANZAS COLEGIO 2026»). Basta con que la hoja esté compartida con
+    «cualquier persona con el enlace»; si no, usa la conexión de Google del colegio."""
+    from . import colegio as _col
+    from . import colegio_reporte, colegio_sheets as _cs
+    libro = colegio_reporte.LIBRO_COLEGIO
+    try:
+        libro = _col._libro_id(_col._cargar()) or libro
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        return colegio_reporte.reporte(colegio_reporte.leer_publico(libro), hoy)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("Luis no pudo leer la hoja pública del colegio: %s", e)
+    try:
+        creds = _cs.credenciales(_col.TOKEN_SHEETS)
+        if creds is not None:
+            return colegio_reporte.reporte(colegio_reporte.leer(creds, libro), hoy)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("Luis no pudo leer la hoja del colegio con Google: %s", e)
+    return {"ok": False, "cifras": [], "alertas": [], "alerta": "No pude abrir la hoja del colegio",
+            "texto": "No pude abrir la hoja «FINANZAS COLEGIO 2026». Revisa que siga compartida como «cualquier persona con "
+                     f"el enlace». También puedes leerla con el conector de Google Sheets: spreadsheetId {libro}."}
+
+
+def reportes_oficina(forzar: bool = False) -> dict:
+    """Reportes automáticos (sin IA) de Tomás (pendientes), Lucía (finanzas personales) y Luis (colegio). Se guardan 5 minutos."""
+    momento = ahora()
+    if not forzar and _reportes_cache["t"] and (momento - _reportes_cache["t"]).total_seconds() < 300:
+        return _reportes_cache["datos"]
+    res = {}
+    try:
+        res["tomas"] = reporte_pendientes(google(), momento.date(), cfg.zona) if credenciales_google() else \
+            {"ok": False, "alerta": "Conecta Google en Orga para ver tus pendientes", "items": [], "cifras": [],
+             "texto": "Orga no está conectado a Google: abre Orga y pulsa «Conectar Google»."}
+    except Exception as e:  # noqa: BLE001
+        res["tomas"] = {"ok": False, "items": [], "cifras": [], "texto": f"No pude leer tus pendientes ({type(e).__name__})."}
+    res["lucia"] = reporte_lucia(momento.date())
+    res["leo"] = reporte_leo(momento.date())
+    _reportes_cache.update(t=momento, datos=res)
+    return res
+
+
+def _oficina(fn):
+    try:
+        res = fn()
+    except (ErrorOficina, ValueError) as e:
+        return jsonify(error=str(e) if isinstance(e, ErrorOficina) else "Dato no válido."), 400
+    return jsonify(res=res, estado=oficina.estado(reportes_oficina()))
+
+
+@app.get("/api/oficina")
+@requiere_login
+def api_oficina():
+    return jsonify(oficina.estado(reportes_oficina(request.args.get("forzar") == "1")))
+
+
+@app.post("/api/oficina/tareas")
+@requiere_login
+def api_oficina_crear_tarea():
+    d = request.json or {}
+    return _oficina(lambda: oficina.crear_tarea(d.get("agente"), d.get("titulo"), d.get("detalle", "")))
+
+
+@app.post("/api/oficina/tareas/<tid>")
+@requiere_login
+def api_oficina_tarea(tid):
+    d = request.json or {}
+    if d.get("borrar"):
+        return _oficina(lambda: oficina.borrar_tarea(tid))
+    if d.get("estado"):
+        return _oficina(lambda: oficina.mover_tarea(tid, d["estado"]))
+    return _oficina(lambda: oficina.editar_tarea(tid, d.get("titulo"), d.get("detalle"), d.get("agente")))
+
+
+@app.post("/api/oficina/entregas/<eid>")
+@requiere_login
+def api_oficina_entrega(eid):
+    d = request.json or {}
+    if d.get("borrar"):
+        return _oficina(lambda: oficina.borrar_entrega(eid))
+    return _oficina(lambda: oficina.revisar(eid, bool(d.get("aprobar")), d.get("comentario", "")))
+
+
+@app.post("/api/oficina/mensajes")
+@requiere_login
+def api_oficina_mensaje():
+    d = request.json or {}
+    return _oficina(lambda: oficina.mensaje(d.get("agente"), d.get("texto")))
+
+
+@app.post("/api/oficina/agentes/<aid>")
+@requiere_login
+def api_oficina_agente(aid):
+    d = request.json or {}
+    if "pausa" in d:
+        return _oficina(lambda: oficina.pausar(aid, bool(d["pausa"])))
+    return _oficina(lambda: oficina.marcar_visto(aid))
+
+
+# ---- voces con ElevenLabs (Vera y Ana)
+def _voz(fn):
+    try:
+        res = fn()
+    except ErrorVoz as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(res=res, voz=voces.estado())
+
+
+@app.get("/api/oficina/voz")
+@requiere_login
+def api_oficina_voz():
+    return jsonify(voces.estado())
+
+
+@app.post("/api/oficina/voz/conectar")
+@requiere_login
+def api_voz_conectar():
+    d = request.json or {}
+    return _voz(lambda: voces.conectar(d.get("clave"), d.get("agente", "vera"), bool(d.get("ambas"))))
+
+
+@app.post("/api/oficina/voz/desconectar")
+@requiere_login
+def api_voz_desconectar():
+    return _voz(lambda: voces.desconectar((request.json or {}).get("agente", "")))
+
+
+@app.post("/api/oficina/voz/elegir")
+@requiere_login
+def api_voz_elegir():
+    d = request.json or {}
+    return _voz(lambda: voces.elegir_voz(d.get("agente"), d.get("voz")))
+
+
+@app.post("/api/oficina/voz/generar")
+@requiere_login
+def api_voz_generar():
+    d = request.json or {}
+    return _voz(lambda: voces.generar(d.get("agente"), d.get("texto"), d.get("titulo", ""), d.get("modelo", "")))
+
+
+@app.post("/api/oficina/voz/audios/<aid>")
+@requiere_login
+def api_voz_audio_borrar(aid):
+    return _voz(lambda: voces.borrar_audio(aid))
+
+
+@app.get("/oficina/audio/<aid>.mp3")
+@requiere_login
+def oficina_audio(aid):
+    from flask import abort, send_file
+    p = voces.ruta_audio(aid)
+    if not p:
+        abort(404)
+    a = voces.audio(aid) or {}
+    nombre = re.sub(r"[^A-Za-z0-9 _-]+", "", a.get("titulo", "audio"))[:50].strip() or "audio"
+    return send_file(p, mimetype="audio/mpeg", conditional=True, as_attachment=request.args.get("descargar") == "1",
+                     download_name=f"{a.get('agente', 'voz')} - {nombre}.mp3")
+
+
+@app.get("/api/oficina/conector")
+@requiere_login
+def api_oficina_conector():
+    from .mcp_orga import clave_oficina
+    return jsonify(url=request.host_url.replace("http://", "https://", 1).rstrip("/") + "/mcp-oficina/" + clave_oficina())

@@ -3,6 +3,7 @@ import { Download, FileSpreadsheet, Pencil, Search, Trash2, X } from "lucide-rea
 import { useFinance } from "../context/FinanceContext.jsx";
 import { CATEGORIAS, MESES, METODOS, SYNC, fechaCorta, soles, suma } from "../lib/format.js";
 import { COLUMNAS } from "../services/excelSync.js";
+import IdentificarPagos from "./IdentificarPagos.jsx";
 
 // Libro Caja: todos los movimientos, con filtros, corrección de errores y descarga para Excel.
 const FILTROS0 = { q: "", semana: "", mes: "", tipo: "", categoria: "", metodo: "", usuario: "", sync: "" };
@@ -12,7 +13,7 @@ const POR_PAGINA = 50;
 const celda = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s) && isNaN(Number(s))) s = `'${s}`; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 export default function AuditTable() {
-  const { datos, editarTx, borrarTx } = useFinance();
+  const { datos, editarTx, borrarTx, cargarAdmin } = useFinance();
   const [f, setF] = useState(FILTROS0);
   const [pagina, setPagina] = useState(1);
   const [edit, setEdit] = useState(null);
@@ -53,8 +54,10 @@ export default function AuditTable() {
     </select>
   );
 
+  const sinIdentificar = datos.tx.filter((x) => x.porIdentificar).length;
   return (
     <div className="space-y-4">
+      <IdentificarPagos refrescar={sinIdentificar} alCambiar={cargarAdmin} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="mr-auto"><h1 className="text-2xl font-bold tracking-tight">Libro Caja y Auditoría</h1>
           <p className="text-sm text-slate-500"><span className="num">{filas.length}</span> movimientos · ingresos <b className="num text-emerald-700 dark:text-emerald-400">{soles(ing)}</b> · gastos <b className="num text-coral-600 dark:text-coral-400">{soles(gas)}</b> · neto <b className="num">{soles(ing - gas)}</b></p></div>

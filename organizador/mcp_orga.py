@@ -27,7 +27,9 @@ INSTRUCCIONES = (
     "Orga es el organizador personal del usuario (Perú, zona America/Lima), conectado a su Google Calendar "
     "y Google Tasks. Antes de planificar, mira la agenda y las tareas con las herramientas. Usa fechas "
     "AAAA-MM-DD y horas HH:MM de 24 h en hora de Lima. No superpongas bloques con eventos existentes. "
-    "Pide confirmación antes de borrar o de hacer más de 5 cambios a la vez. Responde en español."
+    "Pide confirmación antes de borrar o de hacer más de 5 cambios a la vez. Responde en español. "
+    "También tiene «Mi ciudad»: hábitos, misiones, XP y monedas (ver_mi_ciudad). Si el usuario pide algo de Orga "
+    "y no tienes una herramienta para eso, llama a orga_ayuda y luego usa orga_accion."
 )
 TIPOS_BLOQUE = ["tarea", "evento", "descanso", "enfoque", "rutina"]
 
@@ -38,14 +40,24 @@ def _w():
     return web
 
 
-def clave() -> str:
-    if os.getenv("ORGA_MCP_TOKEN", "").strip():
-        return os.environ["ORGA_MCP_TOKEN"].strip()
+def clave(variable: str = "ORGA_MCP_TOKEN", archivo_nombre: str = "mcp_token") -> str:
+    if os.getenv(variable, "").strip():
+        return os.environ[variable].strip()
     w = _w()
-    archivo = w.cfg.carpeta_datos / "mcp_token"
+    archivo = w.cfg.carpeta_datos / archivo_nombre
     if not archivo.exists():
         archivo.write_text(secrets.token_urlsafe(24))
     return archivo.read_text().strip()
+
+
+def clave_oficina() -> str:
+    """Enlace secreto del conector de «Mi Oficina IA»."""
+    return clave("OFICINA_MCP_TOKEN", "mcp_oficina_token")
+
+
+def clave_ciudad() -> str:
+    """Enlace secreto del conector propio de «Mi Ciudad» (distinto del de Orga)."""
+    return clave("CIUDAD_MCP_TOKEN", "mcp_ciudad_token")
 
 
 # ---------------------------------------------------------------- utilidades de las herramientas
@@ -267,7 +279,8 @@ def completar_tarea(a: dict) -> str:
     g = w.google()
     t = _buscar_tarea(g, a.get("id", ""))
     g.completar_tarea_id(t.lista_id, t.id)
-    return f"Tarea completada: «{t.titulo}»."
+    premio = w.juego.actividad("tarea", f"{t.lista_id}:{t.id}", w.ahora().date(), t.titulo)
+    return f"Tarea completada: «{t.titulo}»." + _premio_txt(premio)
 
 
 def reprogramar_tarea(a: dict) -> str:
@@ -423,7 +436,9 @@ def marcar_cumplido(a: dict) -> str:
     else:
         cumplidos.discard(evento_id)
     w.archivo_agenda(hoy).write_text(json.dumps(sorted(cumplidos)))
-    return "Marcado como cumplido en la agenda de hoy." if a.get("hecho", True) else "Desmarcado."
+    if a.get("hecho", True):
+        return "Marcado como cumplido en la agenda de hoy." + _premio_txt(w.juego.actividad("evento", evento_id, hoy))
+    return "Desmarcado."
 
 
 def ver_metas(_: dict) -> str:
@@ -490,7 +505,8 @@ def registrar_sesion_curso(a: dict) -> str:
         b = _plan().registrar_sesion(a.get("materia", ""), a.get("minutos"), w.ahora(), a.get("titulo", ""))
     except ErrorEstudio as e:
         raise ErrorUsuario(str(e)) from None
-    return f"Sesión registrada como hecha: {b['fecha']} {b['inicio']}-{b['fin']} «{b['titulo']}» (id={b['id']})."
+    premio = w.juego.actividad("estudio", b["id"], w.ahora().date(), b.get("titulo", ""), w.PlanEstudio.minutos(b))
+    return f"Sesión registrada como hecha: {b['fecha']} {b['inicio']}-{b['fin']} «{b['titulo']}» (id={b['id']})." + _premio_txt(premio)
 
 
 def quitar_materia(a: dict) -> str:
@@ -571,6 +587,8 @@ def editar_bloque_estudio(a: dict) -> str:
     except ErrorEstudio as e:
         raise ErrorUsuario(str(e)) from None
     texto = f"Bloque actualizado: {b['fecha']} {b['inicio']}-{b['fin']} «{b['titulo']}» (prioridad {b['prioridad']}" + (", hecho" if b["hecho"] else "") + ")."
+    if b.get("hecho") and not antes.get("hecho") and b.get("tipo", "estudio") == "estudio":
+        texto += _premio_txt(w.juego.actividad("estudio", b["id"], w.ahora().date(), b.get("titulo", ""), plan.minutos(b)))
     cambio_evento = any(antes[k] != b[k] for k in ("fecha", "inicio", "fin", "titulo", "materia_id", "prioridad"))
     if b.get("evento_id") and cambio_evento:
         try:
@@ -592,6 +610,347 @@ def borrar_bloques_estudio(a: dict) -> str:
     except ErrorEstudio as e:
         raise ErrorUsuario(str(e)) from None
     return f"Borré {len(quitados)} bloques del plan de estudio." + _quitar_de_calendario(quitados)
+
+
+# ---------------------------------------------------------------- Mi ciudad (hábitos, misiones y juego)
+
+
+def _premio_txt(res: dict | None) -> str:
+    if not res or not (res.get("xp") or res.get("monedas") or res.get("logros")):
+        return ""
+    partes = []
+    if res.get("xp"):
+        partes.append(f"{res['xp']:+d} XP")
+    if res.get("monedas"):
+        partes.append(f"{res['monedas']:+d} monedas")
+    texto = (" En «Mi Ciudad»: " + ", ".join(partes) + ".") if partes else ""
+    if res.get("nivel_nuevo"):
+        texto += f" ¡Subió a nivel {res['nivel_nuevo']}!"
+    if res.get("edificio"):
+        texto += f" El edificio {res['edificio']['nombre']} subió a nivel {res['edificio']['nivel']}."
+    for lg in res.get("logros") or []:
+        texto += f" Logro desbloqueado: {lg['nombre']} (+{lg['monedas']} monedas)."
+    return texto
+
+
+def _juego_llamar(fn):
+    from .juego import ErrorJuego
+    try:
+        return fn()
+    except ErrorJuego as e:
+        raise ErrorUsuario(str(e)) from None
+    except ValueError:
+        raise ErrorUsuario("Dato no válido: revisa el formato de la fecha (AAAA-MM-DD).") from None
+
+
+def ver_mi_ciudad(_: dict) -> str:
+    w = _w()
+    return w.juego.texto(w.ahora())
+
+
+def crear_habito(a: dict) -> str:
+    w = _w()
+    h, _ = _juego_llamar(lambda: w.juego.guardar_habito({k: a.get(k) for k in ("nombre", "categoria", "dificultad", "frecuencia", "cuando", "minimo",
+                                                                                "meta", "unidad", "tipo")},
+                                                         w.ahora().date()))
+    from .juego import CATEGORIAS, NOMBRE_DIF, texto_frecuencia
+    return (f"Hábito creado: «{h['nombre']}» ({CATEGORIAS[h['categoria']]['corto']}, {NOMBRE_DIF[h['dificultad']]}, "
+            f"{texto_frecuencia(h['frecuencia'])}" + (f", cuándo: {h['cuando']}" if h["cuando"] else "")
+            + (f", mínimo: {h['minimo']}" if h["minimo"] else "") + f", id={h['id']}).")
+
+
+def editar_habito(a: dict) -> str:
+    w = _w()
+    datos = {k: a.get(k) for k in ("categoria", "dificultad", "frecuencia", "cuando", "minimo", "archivado", "nombre_nuevo", "meta", "unidad", "tipo")}
+    h, _ = _juego_llamar(lambda: w.juego.guardar_habito({"id": w.juego.habito(w.juego.cargar(), a.get("habito", ""))["id"], **datos},
+                                                         w.ahora().date()))
+    return f"Hábito actualizado: «{h['nombre']}»" + (" (archivado)" if h.get("archivado") else "") + f" (id={h['id']})."
+
+
+def borrar_habito(a: dict) -> str:
+    if not a.get("confirmado"):
+        raise ErrorUsuario("Borrar un hábito elimina también su historial. Pregunta al usuario (o sugiere archivarlo con editar_habito) "
+                           "y repite con confirmado=true.")
+    w = _w()
+    h = _juego_llamar(lambda: w.juego.borrar_habito(a.get("habito", "")))
+    return f"Hábito borrado: «{h['nombre']}». Los XP ya ganados se mantienen."
+
+
+def marcar_habito(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.marcar_habito(a.get("habito", ""), w.ahora().date(), a.get("dia"),
+                                                      "minimo" if a.get("minimo") else "completo", bool(a.get("deshacer"))))
+    return res.get("mensaje", "Listo.") + _premio_txt(res if not a.get("deshacer") else None)
+
+
+def crear_mision(a: dict) -> str:
+    w = _w()
+    m = _juego_llamar(lambda: w.juego.crear_mision(a, w.ahora().date()))
+    return f"Misión creada: «{m['titulo']}» (id={m['id']})" + (f" para el {m['fecha']}" if m["fecha"] else "") + "."
+
+
+def completar_mision(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.completar_mision(a.get("id", ""), w.ahora().date()))
+    return res["mensaje"] + _premio_txt(res)
+
+
+def borrar_mision(a: dict) -> str:
+    w = _w()
+    m = _juego_llamar(lambda: w.juego.borrar_mision(a.get("id", "")))
+    return f"Misión borrada: «{m['titulo']}»."
+
+
+def crear_recompensa(a: dict) -> str:
+    w = _w()
+    r = _juego_llamar(lambda: w.juego.guardar_recompensa(a.get("nombre"), a.get("costo")))
+    return f"Recompensa en la tienda: «{r['nombre']}» por {r['costo']} monedas."
+
+
+def ver_logros(_: dict) -> str:
+    w = _w()
+    e = w.juego.estado(w.ahora())
+    lineas = [f"Mejor racha: {e['mejor_racha']} · días activos seguidos: {e['dias_activos']} · "
+              f"hábitos marcados: {e['contadores'].get('habitos', 0)}", "Logros:"]
+    for lg in e["logros"]:
+        lineas.append(f"- {lg['icono']} {lg['nombre']}: " + (f"desbloqueado el {lg['fecha']}" if lg["fecha"] else f"{lg['avance']}/{lg['meta']}")
+                      + f" ({lg['desc']} +{lg['monedas']} monedas)")
+    if e["historial"]:
+        lineas.append("Lo último que ganó: " + "; ".join(f"{h['motivo']} (+{h['xp']} XP)" for h in e["historial"][:8]))
+    return "\n".join(lineas)
+
+
+def ver_aprende_hoy(_: dict) -> str:
+    w = _w()
+    a = w.juego.estado(w.ahora())["aprende"]
+    p = a["pildora"]
+    lineas = [f"PÍLDORA DEL DÍA ({p['tema']}) — {p['titulo']}: {p['texto']}" + (" [ya leída]" if a["pildora_leida"] else ""), ""]
+    if a["quiz"]:
+        lineas.append(f"Cuestionario de hoy ya respondido: {a['quiz']['buenas']}/5.")
+    else:
+        lineas.append("CUESTIONARIO DE HOY (hazle las preguntas al usuario y envía sus respuestas con responder_cuestionario):")
+        for q in a["preguntas"]:
+            lineas.append(f"{q['n'] + 1}. {q['pregunta']} " + " ".join(f"({k + 1}) {o}" for k, o in enumerate(q["opciones"])))
+    return "\n".join(lineas)
+
+
+def marcar_pildora_leida(_: dict) -> str:
+    w = _w()
+    res = w.juego.leer_pildora(w.ahora().date())
+    return "Píldora marcada como leída." + _premio_txt(res)
+
+
+def responder_cuestionario(a: dict) -> str:
+    w = _w()
+    resp = a.get("respuestas")
+    if not isinstance(resp, list) or len(resp) != 5:
+        raise ErrorUsuario("Envía las 5 respuestas como números de opción (1, 2 o 3), en orden.")
+    try:
+        cero = [int(x) - 1 for x in resp]
+    except (TypeError, ValueError):
+        raise ErrorUsuario("Las respuestas deben ser números de opción (1, 2 o 3).") from None
+    res = _juego_llamar(lambda: w.juego.responder_quiz(w.ahora().date(), cero))
+    det = "; ".join(f"{r['n'] + 1}: {'bien' if r['ok'] else 'mal (era la ' + str(r['correcta'] + 1) + ')'} — {r['explicacion']}" for r in res["resultado"])
+    return f"Acertó {res['buenas']} de 5. {det}" + _premio_txt(res)
+
+
+def comprar_en_tienda(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.comprar(str(a.get("articulo", "")).strip(), w.ahora().date()))
+    return res["mensaje"]
+
+
+def ver_tienda(_: dict) -> str:
+    w = _w()
+    e = w.juego.estado(w.ahora())
+    lineas = [f"Monedas: {e['monedas']}.", "Artículos (id · nombre · costo · tiene/máximo):"]
+    lineas += [f"- {t['id']} · {t['nombre']} · {t['costo']} · {t['tengo']}/{t['max']}" for t in e["tienda"]]
+    lineas.append("Recompensas personales: " + (", ".join(f"{r['nombre']} ({r['costo']})" for r in e["recompensas"]) or "ninguna"))
+    return "\n".join(lineas)
+
+
+def avisar_descanso(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.avisar_descanso(a.get("fecha") or "hoy", w.ahora().date(), bool(a.get("quitar"))))
+    return res["mensaje"]
+
+
+def escribir_diario(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.guardar_reflexion(w.ahora().date(), a.get("animo"), a.get("texto", "")))
+    return res["mensaje"] + _premio_txt(res)
+
+
+def ver_diario(_: dict) -> str:
+    w = _w()
+    e = w.juego.estado(w.ahora())
+    if not e["diario"]:
+        return "El diario está vacío. Pregúntale cómo le fue hoy (ánimo de 1 a 5 y una frase) y guárdalo con escribir_diario."
+    return "Diario (más reciente primero):\n" + "\n".join(f"- {x['fecha']}: ánimo {x['animo']}/5 {x['icono']}" + (f" — {x['texto']}" if x["texto"] else "")
+                                                         for x in e["diario"])
+
+
+def abrir_adviento(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.abrir_adviento(w.ahora().date(), a.get("ventana")))
+    return res["mensaje"] + _premio_txt(res)
+
+
+def ideas_habitos(a: dict) -> str:
+    w = _w()
+    from .juego import CATEGORIAS, categoria
+    e = w.juego.estado(w.ahora())
+    cat = _juego_llamar(lambda: categoria(a["categoria"])) if a.get("categoria") else None
+    lineas = ["Ideas de hábitos (nombre · categoría · cuándo · mínimo). Para agregar una usa crear_habito con esos datos:"]
+    for i in e["ideas"]:
+        if (cat and i["categoria"] != cat) or i["ya"]:
+            continue
+        lineas.append(f"- {i['nombre']} · {CATEGORIAS[i['categoria']]['corto']} · {i['dificultad']} · cuándo: {i['cuando']} · mínimo: {i['minimo']}")
+    return "\n".join(lineas)
+
+
+def nombrar_companero(a: dict) -> str:
+    w = _w()
+    return _juego_llamar(lambda: w.juego.ajustes({"mascota": a.get("nombre")}))["mensaje"]
+
+
+def monedas_prueba(a: dict) -> str:
+    w = _w()
+    return _juego_llamar(lambda: w.juego.ajustes({"monedas_prueba": a.get("cantidad", 100)}))["mensaje"]
+
+
+def personalizar_ciudad(a: dict) -> str:
+    w = _w()
+    j = w.juego
+    if a.get("ver"):
+        e = j.estado(w.ahora())["personal"]
+        suelos = ", ".join(f"{k} ({v['nombre']}, {'desbloqueado' if k == 'pasto' or k in e['suelos'] else str(v['costo']) + ' monedas'})"
+                           for k, v in e["catalogo_suelos"].items())
+        return (f"Nombre: {e['nombre'] or '(sin nombre)'}. Suelo actual: {e['suelo']}. Suelos: {suelos}. "
+                f"Techos personalizados: {e['techos'] or 'ninguno'}. Para mover objetos el usuario usa «🎨 Personalizar mi ciudad» en la app.")
+    if a.get("desbloquear_suelo"):
+        return _juego_llamar(lambda: j.comprar("suelo-" + str(a["desbloquear_suelo"]), w.ahora().date()))["mensaje"]
+    c = {}
+    if a.get("suelo"):
+        c["suelo"] = a["suelo"]
+    if a.get("nombre") is not None:
+        c["nombre"] = a["nombre"]
+    if a.get("techos"):
+        actual = dict(j.estado(w.ahora())["personal"]["techos"])
+        actual.update(a["techos"])
+        c["techos"] = actual
+    if not c:
+        return "Dime qué cambiar: suelo, nombre o color de techos (o ver=true)."
+    return _juego_llamar(lambda: j.ajustes({"ciudad": c}))["mensaje"]
+
+
+def ver_coleccion(_: dict) -> str:
+    w = _w()
+    e = w.juego.estado(w.ahora())
+    if not e["estatuas"]:
+        return ("Aún no tiene estatuas. Se ganan completando las 5 misiones de la semana temática, con rachas de 30, 100 y 365 días "
+                "en un hábito, y abriendo la ventana 24 del adviento.")
+    return "Colección de estatuas:\n" + "\n".join(f"- {x['icono']} {x['nombre']} — {x['motivo']} ({x['fecha']})" for x in e["estatuas"])
+
+
+def registrar_cantidad(a: dict) -> str:
+    w = _w()
+    res = _juego_llamar(lambda: w.juego.registrar_cantidad(a.get("habito", ""), w.ahora().date(), a.get("cantidad"),
+                                                           a.get("sumar", True) is not False, a.get("dia")))
+    return res["mensaje"] + _premio_txt(res)
+
+
+def anotar_recaida(a: dict) -> str:
+    w = _w()
+    return _juego_llamar(lambda: w.juego.recaida(a.get("habito", ""), w.ahora().date(), bool(a.get("deshacer"))))["mensaje"]
+
+
+def _rutina_llamar(fn):
+    from .rutina import ErrorRutina
+    from .juego import ErrorJuego
+    from .google_api import EscrituraDesactivada
+    try:
+        return fn()
+    except (ErrorRutina, ErrorJuego, EscrituraDesactivada) as e:
+        raise ErrorUsuario(str(e)) from None
+    except PermissionError:
+        raise ErrorUsuario("Orga no está conectado a Google. El usuario debe entrar a Orga y pulsar «Conectar Google».") from None
+
+
+def ver_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    return w.rutinas.texto(w.rutinas.del_dia(dia), dia)
+
+
+def crear_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    r = _rutina_llamar(lambda: w.rutina_crear(dia, {k: a.get(k) for k in ("desde", "hasta", "max_tareas", "minutos")}))
+    return (r.get("aviso", "") + "\n" if r.get("aviso") else "") + w.rutinas.texto(r, dia)
+
+
+def guardar_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    r = _rutina_llamar(lambda: w.rutinas.bloques_propios(dia, a.get("bloques"), str(a.get("resumen") or "")))
+    return "Rutina guardada.\n" + w.rutinas.texto(r, dia)
+
+
+def marcar_bloque_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    res = _rutina_llamar(lambda: w.rutina_marcar(dia, str(a.get("id", "")), a.get("hecho", True) is not False))
+    return res["mensaje"] + _premio_txt(res if a.get("hecho", True) is not False else None)
+
+
+def quitar_bloque_rutina(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    _rutina_llamar(lambda: w.rutinas.quitar(dia, str(a.get("id", ""))))
+    return "Bloque quitado de la rutina."
+
+
+def rutina_en_calendario(a: dict) -> str:
+    w = _w()
+    dia = _rutina_llamar(lambda: w.fecha_rutina(a.get("fecha")))
+    return _rutina_llamar(lambda: w.rutina_calendario(dia))
+
+
+def ciudad_ayuda(_: dict) -> str:
+    return orga_ayuda({}, CIUDAD_NOMBRES - {"ciudad_ayuda", "ciudad_accion"})
+
+
+def ciudad_accion(a: dict) -> str:
+    nombre = str(a.get("accion", "")).strip()
+    if nombre in ("ciudad_ayuda", "ciudad_accion") or nombre not in CIUDAD_NOMBRES:
+        raise ErrorUsuario(f"No existe la acción «{nombre}» en Mi Ciudad. Llama a ciudad_ayuda para ver la lista.")
+    return orga_accion(a, CIUDAD_NOMBRES)
+
+
+def orga_ayuda(_: dict, permitidas: set | None = None) -> str:
+    lineas = ["Acciones disponibles (úsalas con la acción comodín si no aparecen como herramienta propia):"]
+    for n, (_, d, props, req, _) in HERRAMIENTAS.items():
+        if n in ("orga_accion", "orga_ayuda") or (permitidas is not None and n not in permitidas) or (permitidas is None and n not in ORGA_NOMBRES):
+            continue
+        campos = ", ".join(f"{k}{'*' if k in req else ''} ({v.get('type', 'object')})" for k, v in props.items()) or "sin datos"
+        lineas.append(f"- {n}: {d} Datos: {campos}")
+    lineas.append("(* = obligatorio)")
+    return "\n".join(lineas)
+
+
+def orga_accion(a: dict, permitidas: set | None = None) -> str:
+    nombre = str(a.get("accion", "")).strip()
+    if nombre in ("orga_accion", "orga_ayuda", "ciudad_accion", "ciudad_ayuda", "oficina_accion", "oficina_ayuda") or nombre not in HERRAMIENTAS \
+            or (permitidas is not None and nombre not in permitidas) or (permitidas is None and nombre not in ORGA_NOMBRES):
+        raise ErrorUsuario(f"No existe la acción «{nombre}». Llama a orga_ayuda para ver la lista.")
+    datos = a.get("datos") or {}
+    if isinstance(datos, str):
+        try:
+            datos = json.loads(datos)
+        except ValueError:
+            raise ErrorUsuario("«datos» debe ser un objeto JSON.") from None
+    return HERRAMIENTAS[nombre][0](datos if isinstance(datos, dict) else {})
 
 
 def _p(tipo: str, desc: str) -> dict:
@@ -708,17 +1067,322 @@ HERRAMIENTAS = {
 }
 
 
-def _lista_herramientas() -> list[dict]:
+_CAT = "Aprendizaje, Físico, Disciplina, Bienestar, Social o Finanzas"
+HERRAMIENTAS.update({
+    "ver_mi_ciudad": (ver_mi_ciudad, "App «Mi Ciudad»: nivel, XP, monedas, hábitos (id, racha, fuerza, si está hecho hoy), misiones del día y edificios. Úsalo antes de crear o marcar hábitos.",
+                      {}, [], SOLO_LECTURA),
+    "crear_habito": (crear_habito, "Crea un hábito en «Mi Ciudad». Cada vez que se marca da XP y monedas según la dificultad. Sugiere un «cuándo» concreto (después de… / a las…) y una versión mínima para días difíciles.",
+                     {"nombre": _p("string", "Nombre corto, ej. «Estudiar 25 minutos»"), "categoria": _p("string", _CAT),
+                      "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"], "description": "facil 10 XP, media 20 XP, dificil 30 XP"},
+                      "frecuencia": _p("string", "«diario», «3 por semana» o días como «lun, mie, vie» (por defecto diario)"),
+                      "cuando": _p("string", "Disparador: «Después de almorzar», «7:00 pm» (opcional)"),
+                      "minimo": _p("string", "Versión mínima para días difíciles, ej. «5 minutos» (opcional)"),
+                      "meta": _p("integer", "Meta diaria de cantidad, ej. 20 (opcional; se cumple al llegar)"), "unidad": _p("string", "Unidad de la meta, ej. «páginas»"),
+                      "tipo": {"type": "string", "enum": ["positivo", "negativo"], "description": "negativo = hábito para dejar algo (marcar = hoy lo evitó)"}},
+                     ["nombre"], ESCRITURA),
+    "editar_habito": (editar_habito, "Edita un hábito: nombre, categoría, dificultad, frecuencia, cuándo, mínimo, o lo archiva (archivado=true) / reactiva (false).",
+                      {"habito": _p("string", "id o nombre del hábito"), "nombre_nuevo": _p("string", "Nuevo nombre"), "categoria": _p("string", _CAT),
+                       "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"]}, "frecuencia": _p("string", "Igual que en crear_habito"),
+                       "cuando": _p("string", "Disparador"), "minimo": _p("string", "Versión mínima"), "archivado": _p("boolean", "true para archivar"),
+                       "meta": _p("integer", "Meta diaria (0 la quita)"), "unidad": _p("string", "Unidad de la meta"),
+                       "tipo": {"type": "string", "enum": ["positivo", "negativo"]}},
+                      ["habito"], ESCRITURA),
+    "borrar_habito": (borrar_habito, "Borra un hábito y su historial (mejor archivarlo). Requiere confirmado=true tras preguntar.",
+                      {"habito": _p("string", "id o nombre"), "confirmado": _p("boolean", "true solo si el usuario ya confirmó")}, ["habito"],
+                      {**ESCRITURA, "destructiveHint": True}),
+    "marcar_habito": (marcar_habito, "Marca un hábito como hecho hoy (o ayer, si se le olvidó). minimo=true si solo hizo la versión mínima (mitad de premio, mantiene la racha). deshacer=true para desmarcar.",
+                      {"habito": _p("string", "id o nombre"), "dia": _p("string", "«hoy» (por defecto) o «ayer»"),
+                       "minimo": _p("boolean", "Solo hizo la versión mínima"), "deshacer": _p("boolean", "Desmarcar")}, ["habito"], ESCRITURA),
+    "crear_mision": (crear_mision, "Crea una misión (reto puntual, se hace una vez) en «Mi Ciudad».",
+                     {"titulo": _p("string", "Título"), "descripcion": _p("string", "Detalle (opcional)"), "categoria": _p("string", _CAT),
+                      "dificultad": {"type": "string", "enum": ["facil", "media", "dificil"], "description": "facil 15 XP, media 25 XP, dificil 40 XP"},
+                      "fecha": _p("string", "Para cuándo, AAAA-MM-DD (opcional)")}, ["titulo"], ESCRITURA),
+    "completar_mision": (completar_mision, "Marca como hecha una misión (propia, sugerida del día o de la semana temática; ids en ver_mi_ciudad).",
+                         {"id": _p("string", "id de la misión")}, ["id"], ESCRITURA),
+    "borrar_mision": (borrar_mision, "Borra una misión propia.", {"id": _p("string", "id o título")}, ["id"], {**ESCRITURA, "destructiveHint": True}),
+    "crear_recompensa": (crear_recompensa, "Agrega (o cambia el precio de) una recompensa personal en la tienda, que el usuario canjea con sus monedas. Ej. «Ver un capítulo» 100.",
+                         {"nombre": _p("string", "Recompensa"), "costo": _p("integer", "Monedas, 5 a 5000")}, ["nombre", "costo"], ESCRITURA),
+    "orga_ayuda": (orga_ayuda, "Lista TODAS las acciones de Orga con sus datos, incluidas las nuevas que quizá no aparecen aún como herramienta en este chat.",
+                   {}, [], SOLO_LECTURA),
+    "orga_accion": (orga_accion, "Ejecuta cualquier acción de Orga por su nombre (ver orga_ayuda). Úsala cuando el usuario pida algo de Orga para lo que no tengas una herramienta propia; las confirmaciones y bloqueos de Orga siguen aplicando.",
+                    {"accion": _p("string", "Nombre de la acción, ej. «crear_habito»"), "datos": {"type": "object", "description": "Los datos de esa acción"}},
+                    ["accion"], {**ESCRITURA, "destructiveHint": True}),
+})
+HERRAMIENTAS.update({
+    "ver_logros": (ver_logros, "Logros de Mi Ciudad (desbloqueados y avance), mejor racha y lo último que ganó.", {}, [], SOLO_LECTURA),
+    "ver_tienda": (ver_tienda, "Monedas, artículos de la tienda (escudo de racha y adornos de la ciudad) y recompensas personales.", {}, [], SOLO_LECTURA),
+    "personalizar_ciudad": (personalizar_ciudad, "Personaliza la ciudad: ver=true muestra el diseño y suelos; suelo (pasto, primavera, arena, otono, nieve, magia: debe estar desbloqueado); desbloquear_suelo (compra un suelo con monedas, confirma antes); nombre de la ciudad; techos {categoria: '#rrggbb'} (categorías: disciplina, aprendizaje, finanzas, fisico, social, bienestar). Mover objetos se hace en la app con «🎨 Personalizar mi ciudad».",
+                            {"ver": _p("boolean", "Solo mostrar el diseño actual"), "suelo": _p("string", "Suelo a usar"),
+                             "desbloquear_suelo": _p("string", "Suelo a comprar"), "nombre": _p("string", "Nombre de la ciudad, máx. 24"),
+                             "techos": {"type": "object", "description": "Colores de techo por categoría, en #rrggbb", "additionalProperties": {"type": "string"}}}, [], ESCRITURA),
+    "monedas_prueba": (monedas_prueba, "Modo prueba: da monedas gratis al usuario para probar la tienda (cantidad 1-5000), o quita las de prueba con cantidad 0. Úsalo solo si el usuario lo pide.",
+                       {"cantidad": _p("integer", "Monedas a dar; 0 quita las de prueba")}, [], ESCRITURA),
+    "comprar_en_tienda": (comprar_en_tienda, "Compra un artículo (id de ver_tienda: escudo, arbol, flores, farol, banca, fuente, estatua) o canjea una recompensa personal por su nombre. Confirma antes con el usuario.",
+                          {"articulo": _p("string", "id del artículo o nombre de la recompensa")}, ["articulo"], ESCRITURA),
+    "ver_aprende_hoy": (ver_aprende_hoy, "La píldora del día y las 5 preguntas del cuestionario diario (para hacérselas al usuario).", {}, [], SOLO_LECTURA),
+    "marcar_pildora_leida": (marcar_pildora_leida, "Marca la píldora del día como leída (+5 XP una vez al día).", {}, [], ESCRITURA),
+    "responder_cuestionario": (responder_cuestionario, "Envía las 5 respuestas del usuario al cuestionario de hoy (solo una vez al día). No le digas las respuestas antes.",
+                               {"respuestas": {"type": "array", "items": {"type": "integer"}, "description": "Número de opción elegida (1, 2 o 3) para cada pregunta, en orden"}},
+                               ["respuestas"], ESCRITURA),
+    "ciudad_ayuda": (ciudad_ayuda, "Lista todas las acciones de Mi Ciudad con sus datos, incluidas las nuevas que quizá no aparecen aún como herramienta.", {}, [], SOLO_LECTURA),
+    "ciudad_accion": (ciudad_accion, "Ejecuta cualquier acción de Mi Ciudad por su nombre (ver ciudad_ayuda) cuando no tengas una herramienta propia para eso.",
+                      {"accion": _p("string", "Nombre de la acción"), "datos": {"type": "object", "description": "Los datos de esa acción"}},
+                      ["accion"], {**ESCRITURA, "destructiveHint": True}),
+})
+HERRAMIENTAS.update({
+    "avisar_descanso": (avisar_descanso, "Avisa un día de descanso (hoy o futuro, máx. 2 por semana): ese día no se rompe ninguna racha. quitar=true lo deshace.",
+                        {"fecha": _p("string", "«hoy», «mañana» o AAAA-MM-DD"), "quitar": _p("boolean", "true para quitar el descanso")}, [], ESCRITURA),
+    "escribir_diario": (escribir_diario, "Guarda el diario de hoy: ánimo de 1 (mal) a 5 (excelente) y una frase opcional. La primera vez del día da +6 XP de Bienestar; si ya escribió, lo actualiza.",
+                        {"animo": _p("integer", "1 a 5"), "texto": _p("string", "Cómo le fue, en una o dos frases (opcional)")}, ["animo"], ESCRITURA),
+    "ver_diario": (ver_diario, "Las últimas entradas del diario (ánimo y frase de cada día).", {}, [], SOLO_LECTURA),
+    "abrir_adviento": (abrir_adviento, "Diciembre: abre una ventana del calendario de adviento (1 al 24, hasta el día de hoy). Algunas regalan adornos para la ciudad.",
+                       {"ventana": _p("integer", "Número de ventana; por defecto la de hoy")}, [], ESCRITURA),
+    "ideas_habitos": (ideas_habitos, "Lista ideas de hábitos listas para agregar (con cuándo y versión mínima), opcionalmente de una categoría.",
+                      {"categoria": _p("string", _CAT)}, [], SOLO_LECTURA),
+    "nombrar_companero": (nombrar_companero, "Cambia el nombre del compañero (mascota) de la app.", {"nombre": _p("string", "Nombre nuevo, máx. 20 letras")},
+                          ["nombre"], ESCRITURA),
+    "ver_coleccion": (ver_coleccion, "Colección de estatuas ganadas (semanas temáticas, hitos de racha, adviento).", {}, [], SOLO_LECTURA),
+})
+_FECHA_R = _p("string", "«hoy» (por defecto), «mañana» o AAAA-MM-DD")
+HERRAMIENTAS.update({
+    "registrar_cantidad": (registrar_cantidad, "Hábitos con meta (ej. leer 20 páginas): suma lo que hizo hoy; al llegar a la meta se marca solo. sumar=false fija el total.",
+                           {"habito": _p("string", "id o nombre"), "cantidad": _p("number", "Cuánto hizo (ej. 8)"),
+                            "sumar": _p("boolean", "false para fijar el total en vez de sumar"), "dia": _p("string", "«hoy» o «ayer»")},
+                           ["habito", "cantidad"], ESCRITURA),
+    "anotar_recaida": (anotar_recaida, "Hábitos para dejar algo (tipo negativo): anota que hoy cayó (corta la racha, sin culpas). deshacer=true lo quita.",
+                       {"habito": _p("string", "id o nombre"), "deshacer": _p("boolean", "Quitar la recaída de hoy")}, ["habito"], ESCRITURA),
+    "ver_rutina": (ver_rutina, "La rutina del día (bloques con hora, tipo, id y si están cumplidos).", {"fecha": _FECHA_R}, [], SOLO_LECTURA),
+    "crear_rutina": (crear_rutina, "Arma automáticamente la rutina del día con las tareas pendientes de Google Tasks (por urgencia), los eventos del calendario, almuerzo, cena, pausas y los hábitos que tocan. Reemplaza la rutina de ese día.",
+                     {"fecha": _FECHA_R, "desde": _p("string", "Hora de inicio HH:MM (opcional)"), "hasta": _p("string", "Hora de fin HH:MM (por defecto 22:00)"),
+                      "max_tareas": _p("integer", "Máximo de tareas (por defecto 6)"), "minutos": _p("integer", "Minutos por bloque de tarea (por defecto 45)")},
+                     [], ESCRITURA),
+    "guardar_rutina": (guardar_rutina, "Guarda una rutina armada por ti (reemplaza la de ese día). Úsala cuando el usuario quiera una rutina a su medida; antes mira ver_tareas/ver_agenda o ver_mi_ciudad. tipo: tarea, habito, evento, pausa, comida, estudio o libre; ref opcional: «lista_id:tarea_id» para tareas de Google o id del hábito.",
+                       {"fecha": _FECHA_R, "resumen": _p("string", "Una frase que explique la rutina"),
+                        "bloques": {"type": "array", "description": "Bloques del día", "items": {"type": "object", "properties": {
+                            "inicio": _p("string", "HH:MM"), "fin": _p("string", "HH:MM"), "titulo": _p("string", "Qué hacer"),
+                            "tipo": _p("string", "tarea, habito, evento, pausa, comida, estudio o libre"), "nota": _p("string", "Detalle (opcional)"),
+                            "ref": _p("string", "Opcional")}, "required": ["inicio", "fin", "titulo"]}}},
+                       ["bloques"], ESCRITURA),
+    "marcar_bloque_rutina": (marcar_bloque_rutina, "Marca un bloque de la rutina como cumplido (o hecho=false para desmarcar). Si es una tarea la completa en Google Tasks; si es un hábito lo marca. Cumplir todos da +40 XP.",
+                             {"id": _p("string", "id del bloque (de ver_rutina) o su título"), "fecha": _FECHA_R, "hecho": _p("boolean", "false para desmarcar")},
+                             ["id"], ESCRITURA),
+    "quitar_bloque_rutina": (quitar_bloque_rutina, "Quita un bloque de la rutina.", {"id": _p("string", "id del bloque"), "fecha": _FECHA_R}, ["id"],
+                             {**ESCRITURA, "destructiveHint": True}),
+    "rutina_en_calendario": (rutina_en_calendario, "Pone los bloques de la rutina en Google Calendar (reemplaza los que puso antes para ese día).",
+                             {"fecha": _FECHA_R}, [], ESCRITURA),
+})
+# Solo en el conector de Mi Ciudad (el de Orga conserva las acciones básicas de hábitos)
+SOLO_CIUDAD = {"personalizar_ciudad", "monedas_prueba", "ver_logros", "ver_tienda", "comprar_en_tienda", "ver_aprende_hoy", "marcar_pildora_leida", "responder_cuestionario",
+               "ciudad_ayuda", "ciudad_accion", "avisar_descanso", "escribir_diario", "ver_diario", "abrir_adviento", "ideas_habitos",
+               "nombrar_companero", "ver_coleccion", "registrar_cantidad", "anotar_recaida", "ver_rutina", "crear_rutina",
+               "guardar_rutina", "marcar_bloque_rutina", "quitar_bloque_rutina", "rutina_en_calendario"}
+CIUDAD_NOMBRES = {"ver_mi_ciudad", "crear_habito", "editar_habito", "borrar_habito", "marcar_habito", "crear_mision", "completar_mision",
+                  "borrar_mision", "crear_recompensa"} | SOLO_CIUDAD
+ORGA_NOMBRES = set(HERRAMIENTAS) - SOLO_CIUDAD
+
+# ---------------------------------------------------------------- Mi Oficina IA
+
+
+def _of(fn):
+    from .oficina import ErrorOficina
+    try:
+        return fn()
+    except ErrorOficina as e:
+        raise ErrorUsuario(str(e)) from None
+
+
+def ver_oficina(_: dict) -> str:
+    w = _w()
+    return w.oficina.texto(w.reportes_oficina())
+
+
+def ver_agente(a: dict) -> str:
+    w = _w()
+    return _of(lambda: w.oficina.texto(w.reportes_oficina(), a.get("agente")))
+
+
+def crear_tarea_agente(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.crear_tarea(a.get("agente"), a.get("titulo"), a.get("detalle", ""), a.get("origen") or "claude"))
+    return f"Tarea creada para {t['agente']}: «{t['titulo']}» (id={t['id']})."
+
+
+def empezar_tarea(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.mover_tarea(str(a.get("tarea", "")), "en_curso"))
+    return f"«{t['titulo']}» está en curso. Haz el trabajo y luego usa entregar_trabajo con tarea={t['id']}."
+
+
+def mover_tarea_oficina(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.mover_tarea(str(a.get("tarea", "")), str(a.get("estado", ""))))
+    return f"«{t['titulo']}» ahora está en «{t['estado']}»."
+
+
+def editar_tarea_oficina(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.editar_tarea(str(a.get("tarea", "")), a.get("titulo"), a.get("detalle"), a.get("agente")))
+    return f"Tarea actualizada: «{t['titulo']}» ({t['agente']})."
+
+
+def borrar_tarea_oficina(a: dict) -> str:
+    w = _w()
+    t = _of(lambda: w.oficina.borrar_tarea(str(a.get("tarea", ""))))
+    return f"Borré la tarea «{t['titulo']}»."
+
+
+def entregar_trabajo(a: dict) -> str:
+    w = _w()
+    e = _of(lambda: w.oficina.entregar(a.get("agente"), a.get("titulo"), a.get("contenido"), a.get("tarea") or None))
+    return (f"Entrega guardada (id={e['id']}): «{e['titulo']}». El usuario la verá en «Para revisar» de Mi Oficina IA "
+            "y podrá aprobarla o pedir cambios.")
+
+
+def revisar_entrega(a: dict) -> str:
+    w = _w()
+    e = _of(lambda: w.oficina.revisar(str(a.get("entrega", "")), bool(a.get("aprobar")), a.get("comentario", "")))
+    return f"Entrega «{e['titulo']}» {'aprobada' if e['estado'] == 'aprobada' else 'devuelta con cambios'}."
+
+
+def responder_como_agente(a: dict) -> str:
+    w = _w()
+    m = _of(lambda: w.oficina.mensaje(a.get("agente"), a.get("texto"), de="agente"))
+    return f"Mensaje enviado como {m['agente']}."
+
+
+def pausar_agente(a: dict) -> str:
+    w = _w()
+    r = _of(lambda: w.oficina.pausar(a.get("agente"), a.get("pausa", True) is not False))
+    return f"{r['agente']} {'quedó en pausa' if r['pausa'] else 'vuelve a trabajar'}."
+
+
+def reporte_pendientes_oficina(_: dict) -> str:
+    return _w().reportes_oficina(True)["tomas"]["texto"]
+
+
+def reporte_finanzas_oficina(_: dict) -> str:
+    return _w().reportes_oficina(True)["lucia"]["texto"]
+
+
+def reporte_colegio_oficina(_: dict) -> str:
+    return _w().reportes_oficina(True)["leo"]["texto"]
+
+
+def _vz(fn):
+    from .voces import ErrorVoz
+    try:
+        return fn()
+    except ErrorVoz as e:
+        raise ErrorUsuario(str(e)) from None
+
+
+def ver_voces(_: dict) -> str:
+    return _vz(lambda: _w().voces.texto())
+
+
+def elegir_voz(a: dict) -> str:
+    r = _vz(lambda: _w().voces.elegir_voz(a.get("agente"), a.get("voz")))
+    return f"Listo: la voz de {r['agente']} ahora es {r['voz']['nombre']} ({r['voz']['desc']})."
+
+
+def generar_voz(a: dict) -> str:
+    au = _vz(lambda: _w().voces.generar(a.get("agente"), a.get("texto"), a.get("titulo", ""), a.get("modelo", "")))
+    return (f"Audio listo (id={au['id']}): «{au['titulo']}», voz {au['voz']}, {au['letras']} letras. El usuario lo escucha y "
+            f"descarga en Mi Oficina → {au['agente'].capitalize()} → pestaña «🎙️ Voz».")
+
+
+def oficina_ayuda(_: dict) -> str:
+    return orga_ayuda({}, OFICINA_NOMBRES - {"oficina_ayuda", "oficina_accion"})
+
+
+def oficina_accion(a: dict) -> str:
+    nombre = str(a.get("accion", "")).strip()
+    if nombre in ("oficina_ayuda", "oficina_accion") or nombre not in OFICINA_NOMBRES:
+        raise ErrorUsuario(f"No existe la acción «{nombre}» en Mi Oficina. Llama a oficina_ayuda para ver la lista.")
+    return orga_accion(a, OFICINA_NOMBRES)
+
+
+_AG = _p("string", "Agente: vera (YouTube), tomas (pendientes), lucia (finanzas), nico (nichos), sofia (freelance), diego (productos digitales), ana (contenido y afiliados), leo (Luis, finanzas del colegio)")
+_TA = _p("string", "id de la tarea (de ver_oficina)")
+HERRAMIENTAS.update({
+    "ver_oficina": (ver_oficina, "Estado de Mi Oficina IA: cada agente con sus tareas, entregas y mensajes del usuario sin responder. Úsala primero.", {}, [], SOLO_LECTURA),
+    "ver_agente": (ver_agente, "Detalle de un agente: misión, qué hace, todas sus tareas (con el detalle), entregas y reporte automático.", {"agente": _AG}, ["agente"], SOLO_LECTURA),
+    "crear_tarea_agente": (crear_tarea_agente, "Crea un encargo para un agente.", {"agente": _AG, "titulo": _p("string", "Qué debe hacer"),
+                           "detalle": _p("string", "Instrucciones, contexto y formato esperado")}, ["agente", "titulo"], ESCRITURA),
+    "empezar_tarea": (empezar_tarea, "Marca una tarea como «Trabajando» antes de hacerla (el usuario ve al agente trabajando).", {"tarea": _TA}, ["tarea"], ESCRITURA),
+    "entregar_trabajo": (entregar_trabajo, "Guarda el trabajo terminado de un agente para que el usuario lo revise. El contenido debe estar completo y listo para usar (markdown: títulos, listas, tablas). Si es de una tarea, pasa su id: queda «Para revisar».",
+                         {"agente": _AG, "titulo": _p("string", "Título de la entrega"), "contenido": _p("string", "El trabajo completo en markdown"),
+                          "tarea": _TA}, ["agente", "titulo", "contenido"], ESCRITURA),
+    "mover_tarea_oficina": (mover_tarea_oficina, "Cambia el estado de una tarea: pendiente, en_curso, revision o hecha.", {"tarea": _TA, "estado": _p("string", "pendiente | en_curso | revision | hecha")}, ["tarea", "estado"], ESCRITURA),
+    "editar_tarea_oficina": (editar_tarea_oficina, "Edita título, detalle o agente de una tarea.", {"tarea": _TA, "titulo": _p("string", "Nuevo título"),
+                             "detalle": _p("string", "Nuevo detalle"), "agente": _AG}, ["tarea"], ESCRITURA),
+    "borrar_tarea_oficina": (borrar_tarea_oficina, "Borra una tarea (confirma antes con el usuario).", {"tarea": _TA}, ["tarea"], {**ESCRITURA, "destructiveHint": True}),
+    "revisar_entrega": (revisar_entrega, "Aprueba una entrega o la devuelve con cambios (solo si el usuario lo pide).", {"entrega": _p("string", "id de la entrega"),
+                        "aprobar": _p("boolean", "true aprueba, false pide cambios"), "comentario": _p("string", "Qué cambiar")}, ["entrega", "aprobar"], ESCRITURA),
+    "responder_como_agente": (responder_como_agente, "Responde en el chat del agente dentro de la app (por ejemplo a un ✉ mensaje del usuario).", {"agente": _AG, "texto": _p("string", "Respuesta")}, ["agente", "texto"], ESCRITURA),
+    "pausar_agente": (pausar_agente, "Pone en pausa a un agente o lo reactiva (pausa=false).", {"agente": _AG, "pausa": _p("boolean", "true pausa, false reactiva")}, ["agente"], ESCRITURA),
+    "reporte_pendientes": (reporte_pendientes_oficina, "Reporte de Tomás con los pendientes reales del usuario (Google Tasks y Calendar): vencidas, hoy, mañana y eventos.", {}, [], SOLO_LECTURA),
+    "reporte_finanzas": (reporte_finanzas_oficina, "Reporte de Lucía: finanzas personales de Paulo (hoja FINANZAS PAULO): gastos del mes, categorías, presupuestos, ahorro y alertas. No incluye el colegio.", {}, [], SOLO_LECTURA),
+    "reporte_colegio": (reporte_colegio_oficina, "Reporte de Luis: finanzas y movimientos diarios del colegio (Google Sheets «FINANZAS COLEGIO 2026»): cobros y gastos del día, últimos 7 días, mes contra mes anterior, en qué se fue el dinero, balance del año y alertas.", {}, [], SOLO_LECTURA),
+    "ver_voces": (ver_voces, "ElevenLabs: si está conectado, créditos usados, voz de Vera y de Ana, voces disponibles y últimos audios.", {}, [], SOLO_LECTURA),
+    "elegir_voz": (elegir_voz, "Cambia la voz de ElevenLabs que usa Vera o Ana.", {"agente": _p("string", "vera o ana"), "voz": _p("string", "Nombre o id de la voz (de ver_voces)")}, ["agente", "voz"], ESCRITURA),
+    "generar_voz": (generar_voz, "Convierte un texto (por ejemplo la narración de un guion) en audio MP3 con ElevenLabs, con la voz de Vera o de Ana. Gasta créditos de ElevenLabs del usuario: úsala solo si lo pide. Máximo 5000 letras: pasa solo lo que se narra, sin indicaciones de cámara.",
+                    {"agente": _p("string", "vera o ana"), "texto": _p("string", "Texto a narrar"), "titulo": _p("string", "Nombre del audio"),
+                     "modelo": _p("string", "eleven_multilingual_v2 (mejor calidad, por defecto) o eleven_flash_v2_5 (rápido, gasta la mitad)")}, ["agente", "texto"], ESCRITURA),
+    "oficina_ayuda": (oficina_ayuda, "Lista todas las acciones de Mi Oficina (incluidas las nuevas).", {}, [], SOLO_LECTURA),
+    "oficina_accion": (oficina_accion, "Ejecuta cualquier acción de Mi Oficina por nombre (sirve para acciones nuevas sin reconectar).",
+                       {"accion": _p("string", "Nombre de la acción"), "datos": {"type": "object", "description": "Datos de la acción"}}, ["accion"], ESCRITURA),
+})
+OFICINA_NOMBRES = {"ver_oficina", "ver_agente", "crear_tarea_agente", "empezar_tarea", "entregar_trabajo", "mover_tarea_oficina",
+                   "editar_tarea_oficina", "borrar_tarea_oficina", "revisar_entrega", "responder_como_agente", "pausar_agente",
+                   "reporte_pendientes", "reporte_finanzas", "reporte_colegio", "ver_voces", "elegir_voz", "generar_voz", "oficina_ayuda", "oficina_accion"}
+INSTRUCCIONES_OFICINA = (
+    "Mi Oficina IA es el equipo de 8 agentes del usuario (Perú, zona America/Lima, moneda soles). Tú eres el cerebro de todos: "
+    "cuando el usuario pida que la oficina o un agente trabaje, llama a ver_oficina, elige las tareas «Por hacer» (o las que pida), "
+    "marca cada una con empezar_tarea, HAZ el trabajo de verdad con la voz y especialidad del agente (busca en la web cuando haga "
+    "falta y cita fuentes; no inventes cifras) y guárdalo con entregar_trabajo pasando el id de la tarea. Las entregas deben ser "
+    "completas y accionables: guiones listos para grabar, tablas de precios, pasos concretos, mensajes listos para enviar. "
+    "Agentes: Vera (canal de YouTube sobre Black Clover: noticias, teorías, análisis y rankings; cuida los derechos de autor), Tomás (pendientes reales: usa reporte_pendientes), Lucía (solo finanzas personales de Paulo, hoja FINANZAS PAULO; nunca el colegio: "
+    "usa reporte_finanzas), Luis (finanzas y movimientos diarios del colegio: usa reporte_colegio; si no puede leer la hoja, "
+    "léela con el conector de Google Sheets, spreadsheetId 1UsfeKZRGxz-nIKLwVwmhloaO9D4ZXXZ1RP6k3JIFOUM; solo lectura, nunca escribas en ella) "
+    "Marketing y monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales); "
+    "Contenido automatizado: Vera (Black Clover) y Ana (videos cortos y virales sobre IA para TikTok, Instagram Reels y YouTube Shorts); "
+    "las dos pueden narrar sus guiones con ElevenLabs (ver_voces, elegir_voz, generar_voz; gasta créditos del usuario, úsalo solo si lo pide; nunca pidas su clave por el chat). Secciones de la oficina: Finanzas (Luis, Lucía y Tomás), Marketing y Contenido automatizado. Si ves ✉ mensajes del usuario, contéstalos con "
+    "responder_como_agente. Cuando termines, resume en el chat qué entregó cada agente y recuérdale revisarlo en la app. "
+    "Si no ves una herramienta, usa oficina_ayuda y oficina_accion. Responde en español."
+)
+
+INSTRUCCIONES_CIUDAD = (
+    "Mi Ciudad es la app de hábitos del usuario (Perú, zona America/Lima): hábitos y misiones que dan XP y monedas, rachas con "
+    "escudo, logros, tienda y una ciudad cuyos edificios crecen con cada categoría. Actúa como su coach de hábitos: cercano, breve "
+    "y motivador, sin culpas. Mira primero ver_mi_ciudad. Al crear hábitos propón que sean pequeños, con un momento concreto "
+    "(«después de…») y una versión mínima para días difíciles. Si un día cuesta, sugiere marcar el mínimo en vez de fallar. "
+    "Pide confirmación antes de borrar o de comprar. Cada semana hay una semana temática con 5 misiones (ids tema-…): si las hace "
+    "todas gana una estatua. Si avisa que un día no podrá, usa avisar_descanso para que no pierda sus rachas. Al final del día puedes "
+    "preguntarle cómo le fue y guardarlo con escribir_diario. Para organizar su día usa crear_rutina (automática con sus tareas de "
+    "Google Tasks) o guardar_rutina (a su medida), y marcar_bloque_rutina cuando cumpla algo. Si no tienes una herramienta para algo, usa ciudad_ayuda y ciudad_accion. "
+    "Responde en español."
+)
+SERVIDORES = {
+    "orga": {"nombres": ORGA_NOMBRES, "info": {"name": "orga", "title": "Orga — tu organizador", "version": "1.4.0"}, "instrucciones": INSTRUCCIONES},
+    "ciudad": {"nombres": CIUDAD_NOMBRES, "info": {"name": "mi-ciudad", "title": "Mi Ciudad — hábitos", "version": "1.2.0"},
+               "instrucciones": INSTRUCCIONES_CIUDAD},
+    "oficina": {"nombres": OFICINA_NOMBRES, "info": {"name": "mi-oficina-ia", "title": "Mi Oficina IA — tus agentes", "version": "1.0.0"},
+                "instrucciones": INSTRUCCIONES_OFICINA},
+}
+
+
+def _lista_herramientas(nombres: set | None = None) -> list[dict]:
     return [{"name": n, "description": d, "inputSchema": {"type": "object", "properties": props, "required": req},
              "annotations": {**anot, "title": n.replace("_", " ").capitalize()}}
-            for n, (_, d, props, req, anot) in HERRAMIENTAS.items()]
+            for n, (_, d, props, req, anot) in HERRAMIENTAS.items() if nombres is None or n in nombres]
 
 
-def _llamar(nombre: str, argumentos: dict) -> dict:
+def _llamar(nombre: str, argumentos: dict, nombres: set | None = None) -> dict:
     from googleapiclient.errors import HttpError
 
     from .google_api import EscrituraDesactivada
-    if nombre not in HERRAMIENTAS:
+    if nombre not in HERRAMIENTAS or (nombres is not None and nombre not in nombres):
         raise KeyError(nombre)
     try:
         texto, error = HERRAMIENTAS[nombre][0](argumentos or {}), False
@@ -751,7 +1415,8 @@ def _respuesta(mid, resultado=None, error=None) -> dict:
     return r
 
 
-def _atender(m: dict) -> dict | None:
+def _atender(m: dict, servidor: str = "orga") -> dict | None:
+    srv = SERVIDORES[servidor]
     if not isinstance(m, dict) or m.get("jsonrpc") != "2.0" or "method" not in m:
         return _respuesta(m.get("id") if isinstance(m, dict) else None, error={"code": -32600, "message": "Solicitud no válida"})
     metodo, mid, params = m["method"], m.get("id"), m.get("params") or {}
@@ -762,16 +1427,16 @@ def _atender(m: dict) -> dict | None:
         return _respuesta(mid, {
             "protocolVersion": pedida if pedida in VERSIONES else VERSIONES[0],
             "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "orga", "title": "Orga — tu organizador", "version": "1.2.0"},
-            "instructions": INSTRUCCIONES,
+            "serverInfo": srv["info"],
+            "instructions": srv["instrucciones"],
         })
     if metodo == "ping":
         return _respuesta(mid, {})
     if metodo == "tools/list":
-        return _respuesta(mid, {"tools": _lista_herramientas()})
+        return _respuesta(mid, {"tools": _lista_herramientas(srv["nombres"])})
     if metodo == "tools/call":
         try:
-            return _respuesta(mid, _llamar(params.get("name", ""), params.get("arguments") or {}))
+            return _respuesta(mid, _llamar(params.get("name", ""), params.get("arguments") or {}, srv["nombres"]))
         except KeyError:
             return _respuesta(mid, error={"code": -32602, "message": f"Herramienta desconocida: {params.get('name')}"})
     if metodo in ("resources/list", "prompts/list"):
@@ -783,13 +1448,33 @@ def _atender(m: dict) -> dict | None:
 def mcp(token):
     if not hmac.compare_digest(token.encode(), clave().encode()):
         return jsonify(error="No autorizado"), 404
+    return _servir("orga")
+
+
+@bp.route("/mcp-ciudad/<token>", methods=["GET", "POST", "DELETE"])
+def mcp_ciudad(token):
+    """Conector propio de «Mi Ciudad» para un chat de Claude dedicado a hábitos."""
+    if not hmac.compare_digest(token.encode(), clave_ciudad().encode()):
+        return jsonify(error="No autorizado"), 404
+    return _servir("ciudad")
+
+
+@bp.route("/mcp-oficina/<token>", methods=["GET", "POST", "DELETE"])
+def mcp_oficina(token):
+    """Conector de «Mi Oficina IA» para un chat de Claude que coordina a los agentes."""
+    if not hmac.compare_digest(token.encode(), clave_oficina().encode()):
+        return jsonify(error="No autorizado"), 404
+    return _servir("oficina")
+
+
+def _servir(servidor: str):
     if request.method != "POST":
         return Response(status=405, headers={"Allow": "POST"})
     cuerpo = request.get_json(silent=True)
     if cuerpo is None:
         return jsonify(_respuesta(None, error={"code": -32700, "message": "JSON no válido"})), 400
     if isinstance(cuerpo, list):
-        respuestas = [r for r in (_atender(m) for m in cuerpo) if r is not None]
+        respuestas = [r for r in (_atender(m, servidor) for m in cuerpo) if r is not None]
         return (jsonify(respuestas), 200) if respuestas else Response(status=202)
-    r = _atender(cuerpo)
+    r = _atender(cuerpo, servidor)
     return (jsonify(r), 200) if r is not None else Response(status=202)
