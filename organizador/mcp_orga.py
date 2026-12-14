@@ -1291,6 +1291,17 @@ def generar_voz(a: dict) -> str:
             f"descarga en Mi Oficina → {au['agente'].capitalize()} → pestaña «🎙️ Voz».")
 
 
+def actualizar_estado_vera(a: dict) -> str:
+    e = _of(lambda: _w().oficina.actualizar_estado_vera(a.get("fecha"), a.get("estado"), a.get("videos"), a.get("nota", "")))
+    from .oficina import NOMBRE_ANIME
+    return (f"Estado de ANIME ZONE guardado: {e['fecha']} · {NOMBRE_ANIME[e['estado']]} · {len(e['videos'])} videos. "
+            "Ya se ve en Mi Oficina → Vera → «Hoy en ANIME ZONE». (Esto no publica nada en redes.)")
+
+
+def ver_estado_vera(_: dict) -> str:
+    return _w().oficina.texto_vera()
+
+
 def oficina_ayuda(_: dict) -> str:
     return orga_ayuda({}, OFICINA_NOMBRES - {"oficina_ayuda", "oficina_accion"})
 
@@ -1324,6 +1335,20 @@ HERRAMIENTAS.update({
     "reporte_pendientes": (reporte_pendientes_oficina, "Reporte de Tomás con los pendientes reales del usuario (Google Tasks y Calendar): vencidas, hoy, mañana y eventos.", {}, [], SOLO_LECTURA),
     "reporte_finanzas": (reporte_finanzas_oficina, "Reporte de Lucía: finanzas personales de Paulo (hoja FINANZAS PAULO): gastos del mes, categorías, presupuestos, ahorro y alertas. No incluye el colegio.", {}, [], SOLO_LECTURA),
     "reporte_colegio": (reporte_colegio_oficina, "Reporte de Luis: finanzas y movimientos diarios del colegio (Google Sheets «FINANZAS COLEGIO 2026»): cobros y gastos del día, últimos 7 días, mes contra mes anterior, en qué se fue el dinero, balance del año y alertas.", {}, [], SOLO_LECTURA),
+    "actualizar_estado_vera": (actualizar_estado_vera, "Guarda el estado del día de ANIME ZONE (canal de Vera sobre Black Clover) y lo muestra en el panel «Hoy en ANIME ZONE» de la app. Cada llamada reemplaza el estado de esa fecha y se suma al historial. NO publica nada en redes: solo guarda y muestra. Con estado esperando_ok la oficina muestra «Pedido para Paulo: revisa los videos de mañana». No la uses en la revisión nocturna: el estado lo manda el canal «vera-youtube».",
+                               {"fecha": _p("string", "Fecha de los videos, AAAA-MM-DD (hora de Lima)"),
+                                "estado": {"type": "string", "enum": ["haciendo", "esperando_ok", "programado", "publicado", "error"],
+                                           "description": "haciendo = haciendo los videos de mañana; esperando_ok = esperando el ok de Paulo; programado; publicado; error"},
+                                "videos": {"type": "array", "description": "Videos del día (normalmente 2: 6:00 PM y 8:00 PM)",
+                                           "items": {"type": "object", "properties": {
+                                               "titulo": {"type": "string", "description": "Título del video"},
+                                               "texto": {"type": "string", "description": "Texto del post con hashtags"},
+                                               "hora": {"type": "string", "description": "Hora de publicación, por ejemplo 18:00"},
+                                               "redes": {"type": "array", "items": {"type": "string"}, "description": "youtube, tiktok, instagram"},
+                                               "duracion": {"type": "integer", "description": "Duración en segundos"}},
+                                               "required": ["titulo"]}},
+                                "nota": _p("string", "Nota corta opcional")}, ["fecha", "estado"], ESCRITURA),
+    "ver_estado_vera": (ver_estado_vera, "Lee el estado actual de ANIME ZONE (videos del día, horas, redes) y el historial de lo publicado.", {}, [], SOLO_LECTURA),
     "ver_voces": (ver_voces, "ElevenLabs: si está conectado, créditos usados, voz de Vera y de Ana, voces disponibles y últimos audios.", {}, [], SOLO_LECTURA),
     "elegir_voz": (elegir_voz, "Cambia la voz de ElevenLabs que usa Vera o Ana.", {"agente": _p("string", "vera o ana"), "voz": _p("string", "Nombre o id de la voz (de ver_voces)")}, ["agente", "voz"], ESCRITURA),
     "generar_voz": (generar_voz, "Convierte un texto (por ejemplo la narración de un guion) en audio MP3 con ElevenLabs, con la voz de Vera o de Ana. Gasta créditos de ElevenLabs del usuario: úsala solo si lo pide. Máximo 5000 letras: pasa solo lo que se narra, sin indicaciones de cámara.",
@@ -1335,18 +1360,18 @@ HERRAMIENTAS.update({
 })
 OFICINA_NOMBRES = {"ver_oficina", "ver_agente", "crear_tarea_agente", "empezar_tarea", "entregar_trabajo", "mover_tarea_oficina",
                    "editar_tarea_oficina", "borrar_tarea_oficina", "revisar_entrega", "responder_como_agente", "pausar_agente",
-                   "reporte_pendientes", "reporte_finanzas", "reporte_colegio", "ver_voces", "elegir_voz", "generar_voz", "oficina_ayuda", "oficina_accion"}
+                   "reporte_pendientes", "reporte_finanzas", "reporte_colegio", "ver_voces", "elegir_voz", "generar_voz", "actualizar_estado_vera", "ver_estado_vera", "oficina_ayuda", "oficina_accion"}
 INSTRUCCIONES_OFICINA = (
     "Mi Oficina IA es el equipo de 8 agentes del usuario (Perú, zona America/Lima, moneda soles). Tú eres el cerebro de todos: "
     "cuando el usuario pida que la oficina o un agente trabaje, llama a ver_oficina, elige las tareas «Por hacer» (o las que pida), "
     "marca cada una con empezar_tarea, HAZ el trabajo de verdad con la voz y especialidad del agente (busca en la web cuando haga "
     "falta y cita fuentes; no inventes cifras) y guárdalo con entregar_trabajo pasando el id de la tarea. Las entregas deben ser "
     "completas y accionables: guiones listos para grabar, tablas de precios, pasos concretos, mensajes listos para enviar. "
-    "Agentes: Vera (canal de YouTube sobre Black Clover: noticias, teorías, análisis y rankings; cuida los derechos de autor), Tomás (pendientes reales: usa reporte_pendientes), Lucía (solo finanzas personales de Paulo, hoja FINANZAS PAULO; nunca el colegio: "
+    "Agentes: Vera (SOLO la productora de ANIME ZONE: videos verticales sobre el lore de Black Clover para YouTube Shorts «ANIME ZONE Oficial», TikTok clover.zone4 e Instagram cloverzone.oficial; 2 videos diarios a las 6:00 PM y 8:00 PM de Lima, mínimo 1 minuto, voz Brian de ElevenLabs, gancho + dato sorprendente + pregunta final, se publican con Buffer solo tras el ok de Paulo. Nunca le propongas ni le crees tareas de otros nichos, CPM/RPM, otros canales u otros temas fuera de Black Clover, salvo que Paulo lo pida. Su estado diario lo manda el canal «vera-youtube» de Claude con actualizar_estado_vera: no lo reemplaces desde otro lado; léelo con ver_estado_vera), Tomás (pendientes reales: usa reporte_pendientes), Lucía (solo finanzas personales de Paulo, hoja FINANZAS PAULO; nunca el colegio: "
     "usa reporte_finanzas), Luis (finanzas y movimientos diarios del colegio: usa reporte_colegio; si no puede leer la hoja, "
     "léela con el conector de Google Sheets, spreadsheetId 1UsfeKZRGxz-nIKLwVwmhloaO9D4ZXXZ1RP6k3JIFOUM; solo lectura, nunca escribas en ella) "
     "Marketing y monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales); "
-    "Contenido automatizado: Vera (Black Clover) y Ana (videos cortos y virales sobre IA para TikTok, Instagram Reels y YouTube Shorts); "
+    "Contenido automatizado: Vera (ANIME ZONE, Black Clover) y Ana (videos cortos y virales sobre IA para TikTok, Instagram Reels y YouTube Shorts); "
     "las dos pueden narrar sus guiones con ElevenLabs (ver_voces, elegir_voz, generar_voz; gasta créditos del usuario, úsalo solo si lo pide; nunca pidas su clave por el chat). Secciones de la oficina: Finanzas (Luis, Lucía y Tomás), Marketing y Contenido automatizado. Si ves ✉ mensajes del usuario, contéstalos con "
     "responder_como_agente. Cuando termines, resume en el chat qué entregó cada agente y recuérdale revisarlo en la app. "
     "Si no ves una herramienta, usa oficina_ayuda y oficina_accion. Responde en español."

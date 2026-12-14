@@ -465,7 +465,9 @@ function vistaOficina() {
   const leyenda = [["⌨️", "Escritorio", ["trabajando o con encargos", "trabajando o con encargos"], cuenta("trabajando") + cuenta("encargos") + cuenta("alerta")],
     ["☕", "Café", ["espera tu revisión", "esperan tu revisión"], cuenta("revision")], ["🌳", "Jardín y ping-pong", ["libre", "libres"], cuenta("libre")], ["🛋️", "Sofá", ["en pausa", "en pausa"], cuenta("pausa")]]
     .map(([e, z, [t1, t2], n]) => [e, z, n === 1 ? t1 : t2, n]).map(([e, z, t, n]) => `<span class="of-zona${n ? "" : " vacia"}"><b>${e} ${z}</b><small>${n} ${t}</small></span>`).join("");
-  return `<div class="card of-mapa"><div class="of-scroll">${svgOficina()}</div>
+  const an = of.anime && of.anime.actual;
+  const pedido = an && an.estado === "esperando_ok" ? `<button class="of-pedido" data-ag="vera">📣 <b class="of-pedido-m">Pedido para Paulo: revisa los videos de mañana</b> <span>Ver en Vera →</span></button>` : "";
+  return `${pedido}<div class="card of-mapa"><div class="of-scroll">${svgOficina()}</div>
       <div class="of-pie"><div class="of-leyenda">${leyenda}</div>
       <a class="btn of-todos" href="${urlClaude(PROMPT_TODOS)}" target="_blank" rel="noopener">▶ Poner a trabajar a toda la oficina</a></div></div>
     <div class="of-fila">${fila}</div>
@@ -500,8 +502,36 @@ function panelAgente(a) {
   </section>`;
 }
 
+// ---------------------------------------------------------------- ANIME ZONE (estado diario de Vera)
+const REDES = { youtube: "▶️ YouTube", tiktok: "🎵 TikTok", instagram: "📸 Instagram" };
+const hora12 = (h) => { const m = /^(\d{1,2}):(\d{2})$/.exec(h || ""); if (!m) return h || "sin hora"; const n = +m[1]; return `${(n % 12) || 12}:${m[2]} ${n < 12 ? "AM" : "PM"}`; };
+const diaBonito = (f) => { try { return new Date(f + "T12:00:00").toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" }); } catch (e) { return f; } };
+const durTxt = (s) => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} min` : "";
+function tarjetaVideo(v, i) {
+  const redes = (v.redes || []).map((r) => `<span class="of-red">${esc(REDES[String(r).toLowerCase()] || r)}</span>`).join("");
+  return `<article class="of-video"><header><b>${i + 1}. ${esc(v.titulo)}</b><span class="of-hora">🕕 ${esc(hora12(v.hora))}</span></header>
+    <div class="of-video-meta">${redes}${v.duracion ? `<span class="of-red${v.duracion < 60 ? " mal" : ""}">⏱ ${durTxt(v.duracion)}</span>` : ""}</div>
+    ${v.texto ? `<p class="of-video-txt">${esc(v.texto)}</p>` : ""}</article>`;
+}
+function panelAnime() {
+  const an = of.anime || {}, x = an.actual, nom = an.estados || {};
+  if (!x) return `<div class="of-anime"><p class="of-mini-t">🎬 Hoy en ANIME ZONE</p><p class="vacio">Aún no hay estado. Lo manda Claude desde tu canal «vera-youtube» de Duet.</p></div>`;
+  const pasos = ["haciendo", "esperando_ok", "programado", "publicado"], idx = pasos.indexOf(x.estado);
+  const linea = pasos.map((p, i) => `<span class="of-paso${i < idx ? " ok" : i === idx ? " on" : ""}">${esc(nom[p] || p)}</span>`).join("");
+  const pub = (an.publicados || []).map((p) => `<li><b>${esc(diaBonito(p.fecha))}</b><span>${p.videos.map((v) => `${esc(hora12(v.hora))} · ${esc(v.titulo)}`).join("<br>") || "—"}</span></li>`).join("");
+  return `<div class="of-anime e-${esc(x.estado)}">
+    <div class="of-anime-top"><p class="of-mini-t" style="margin:0">🎬 Hoy en ANIME ZONE · ${esc(diaBonito(x.fecha))}</p><small>actualizado ${esc(fecha(x.cuando))}</small></div>
+    ${x.estado === "error" ? `<p class="of-alerta">⚠️ ${esc(nom.error || "Hubo un problema")}${x.nota ? ": " + esc(x.nota) : ""}</p>` : `<div class="of-pasos-anime">${linea}</div>`}
+    ${x.estado === "esperando_ok" ? `<p class="of-pedido-txt">📣 Pedido para Paulo: revisa los videos de mañana y da tu ok en el canal «vera-youtube».</p>` : ""}
+    ${x.nota && x.estado !== "error" ? `<p class="of-consejo">📝 ${esc(x.nota)}</p>` : ""}
+    ${(x.videos || []).length ? x.videos.map(tarjetaVideo).join("") : `<p class="vacio">Sin videos en este estado.</p>`}
+    <details class="of-historial"><summary>📅 Historial de lo publicado (${(an.publicados || []).length} días)</summary>
+      ${pub ? `<ul class="of-items">${pub}</ul>` : `<p class="vacio">Todavía no hay días publicados.</p>`}</details>
+  </div>`;
+}
+
 function resumenAgente(a) {
-  let rep = "";
+  let rep = a.id === "vera" ? panelAnime() : "";
   if (a.reporte) {
     const r = a.reporte;
     const cifras = (r.cifras || []).map((c) => `<div class="of-cifra${c.mal ? " mal" : ""}"><b>${esc(c.n)}</b><small>${esc(c.t)}</small></div>`).join("");
