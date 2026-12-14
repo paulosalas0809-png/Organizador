@@ -358,13 +358,14 @@ function PanelBalance() {
   const [b, setB] = useState(null);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(false);
-  const [ver, setVer] = useState("ingresos");
+  const [ver, setVer] = useState("resumen");
   const cargar = (forzar) => {
     setCargando(true); setError("");
     api(`/caja/balance${forzar ? "?forzar=1" : ""}`).then(setB).catch((e) => setError(e.message)).finally(() => setCargando(false));
   };
   useEffect(() => { cargar(false); }, []);
   const lista = b ? (ver === "ingresos" ? b.ultimosIngresos : b.ultimosGastos) || [] : [];
+  const r = b?.resumen;
   return (
     <div className="space-y-4">
       <section className="rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 p-5 text-white shadow-lg shadow-amber-500/25">
@@ -382,6 +383,54 @@ function PanelBalance() {
       </section>
       {error && <p className="rounded-xl bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400">{error}</p>}
       {b && (
+        <div className="grid grid-cols-3 gap-2">
+          <Opcion activa={ver === "resumen"} onClick={() => setVer("resumen")} color="indigo" bloque compacto>Resumen</Opcion>
+          <Opcion activa={ver === "meses"} onClick={() => setVer("meses")} color="indigo" bloque compacto>Por mes</Opcion>
+          <Opcion activa={ver === "ingresos" || ver === "gastos"} onClick={() => setVer("ingresos")} color="indigo" bloque compacto>Movimientos</Opcion>
+        </div>
+      )}
+      {b && ver === "resumen" && r && (
+        <>
+          <section className="card space-y-1 !p-4">
+            <h3 className="text-sm font-bold">Estado de resultados {r.periodo && <span className="font-normal text-slate-500">· {r.periodo}</span>}</h3>
+            <Grupo titulo="Ingresos" g={r.ingresos} color="emerald" />
+            <Grupo titulo="Egresos operativos" g={r.operativos} color="coral" />
+            <Fila nombre="Resultado operativo" valor={r.resultadoOperativo} fuerte />
+            <Grupo titulo="Gastos de los dueños" g={r.duenos} color="coral" />
+            <Fila nombre="Total egresos" valor={r.totalEgresos} fuerte />
+            <Fila nombre="Resultado neto" valor={r.resultadoNeto} fuerte grande />
+          </section>
+          {r.indicadores?.length > 0 && (
+            <section className="card !p-4">
+              <h3 className="mb-2 text-sm font-bold">Indicadores clave</h3>
+              <ul className="space-y-2">
+                {r.indicadores.map((x) => (
+                  <li key={x.nombre} className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1 leading-tight"><b className="block text-sm">{x.nombre}</b><span className="text-[11px] text-slate-500">{x.nota}</span></div>
+                    <b className="num whitespace-nowrap text-sm">{x.valor}</b>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+      {b && ver === "meses" && r && (
+        <ul className="card divide-y divide-slate-100 !p-0 dark:divide-slate-800">
+          {r.mensual.map((m) => (
+            <li key={m.mes} className="px-4 py-3">
+              <div className="flex items-center"><b className="flex-1 text-sm">{m.mes}</b>
+                <b className={`num text-sm ${neg(m.resultado) ? "text-coral-600 dark:text-coral-400" : "text-emerald-700 dark:text-emerald-400"}`}>{m.resultado}</b></div>
+              <div className="mt-1 grid grid-cols-3 gap-2 text-[11px] text-slate-500">
+                <span>Ingresos<b className="num block text-xs text-slate-700 dark:text-slate-200">{m.ingresos}</b></span>
+                <span>Egresos<b className="num block text-xs text-slate-700 dark:text-slate-200">{m.egresos}</b></span>
+                <span>Saldo acumulado<b className={`num block text-xs ${neg(m.saldo) ? "text-coral-600 dark:text-coral-400" : "text-slate-700 dark:text-slate-200"}`}>{m.saldo}</b></span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {b && (ver === "ingresos" || ver === "gastos") && (
         <section className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <Opcion activa={ver === "ingresos"} onClick={() => setVer("ingresos")} color="emerald" bloque>Últimos ingresos</Opcion>
@@ -403,6 +452,29 @@ function PanelBalance() {
           <p className="px-1 text-[11px] text-slate-500">Son los últimos 25 movimientos anotados en INGRESOS 2026 REGULAR y GASTOS 2026 (de la app o escritos a mano).</p>
         </section>
       )}
+    </div>
+  );
+}
+
+const neg = (v) => String(v || "").trim().startsWith("-");
+
+function Fila({ nombre, valor, pct, fuerte, grande, sangria }) {
+  return (
+    <div className={`flex items-baseline gap-2 ${fuerte ? "border-t border-slate-100 pt-2 dark:border-slate-800" : ""} ${sangria ? "pl-3" : ""}`}>
+      <span className={`min-w-0 flex-1 ${fuerte ? "font-bold" : "text-slate-600 dark:text-slate-300"} ${grande ? "text-base" : "text-sm"}`}>{nombre}</span>
+      {pct && <span className="text-[11px] text-slate-400">{pct}</span>}
+      <b className={`num whitespace-nowrap ${grande ? "text-base" : "text-sm"} ${fuerte && neg(valor) ? "text-coral-600 dark:text-coral-400" : ""}`}>{valor || "—"}</b>
+    </div>
+  );
+}
+
+function Grupo({ titulo, g, color }) {
+  if (!g) return null;
+  return (
+    <div className="space-y-1 pt-2">
+      <span className={`block text-[11px] font-semibold uppercase tracking-wider ${color === "emerald" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{titulo}</span>
+      {g.lineas.map((l) => <Fila key={l.nombre} nombre={l.nombre} valor={l.total} pct={l.pct} sangria />)}
+      <Fila nombre={`Total ${titulo.toLowerCase()}`} valor={g.total} pct={g.pct} fuerte />
     </div>
   );
 }

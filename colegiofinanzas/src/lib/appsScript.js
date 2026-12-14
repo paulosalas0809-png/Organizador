@@ -15,7 +15,7 @@ export const appsScript = (clave) => `// ColegioFinanzas OS → libro del colegi
 // DriveApp.getFiles() ← esta línea pide el permiso para exportar el libro; no la borres.
 
 const CLAVE = "${clave}";
-const VERSION = 5;
+const VERSION = 6;
 const HOJA_GASTOS = "GASTOS 2026";
 const HOJA_INGRESOS = "INGRESOS 2026 REGULAR";
 const COLUMNA_ID = "ID APP";
@@ -110,7 +110,8 @@ function balance(libro) {
     });
     return salida.slice(-25).reverse();
   }
-  return { ok: true, version: VERSION, ingresos: numero(tot[0]), egresos: numero(tot[3]), resultado: numero(tot[6]),
+  const hoja = bg ? bg.getRange(1, 1, Math.min(bg.getLastRow(), 120), Math.min(bg.getLastColumn(), 14)).getDisplayValues() : [];
+  return { ok: true, version: VERSION, ingresos: numero(tot[0]), egresos: numero(tot[3]), resultado: numero(tot[6]), hoja: hoja,
            ultimosIngresos: ultimas(HOJA_INGRESOS, 6), ultimosGastos: ultimas(HOJA_GASTOS, 3) };
 }
 

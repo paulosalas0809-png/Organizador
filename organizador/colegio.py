@@ -611,6 +611,59 @@ def caja_registrar():
 _balance_cache: dict = {}
 
 
+def _resumen_balance(hoja: list) -> dict:
+    """Ordena la pestaña BALANCE GENERAL (texto tal como se ve) en secciones para la app."""
+    filas = [[str(c).strip() for c in (f or [])] + [""] * 14 for f in hoja if isinstance(f, list)]
+    titulo = lambda f: f[0].upper()
+    def pos(texto, desde=0):
+        return next((i for i in range(desde, len(filas)) if titulo(filas[i]) == texto), None)
+
+    cab = pos("CONCEPTO")
+    meses = [m for m in filas[cab][1:] if m and m.upper() not in ("TOTAL", "% SOBRE INGRESOS")] if cab is not None else []
+    col_total = len(meses) + 1
+
+    def linea(f):
+        return {"nombre": f[0], "total": f[col_total], "pct": f[col_total + 1]}
+
+    def grupo(inicio, fin):
+        a, b = pos(inicio), pos(fin)
+        if a is None or b is None:
+            return {"lineas": [], "total": ""}
+        return {"lineas": [linea(f) for f in filas[a + 1:b] if f[0] and f[col_total] not in ("", "–")],
+                "total": filas[b][col_total], "pct": filas[b][col_total + 1]}
+
+    def valor(texto):
+        i = next((i for i, f in enumerate(filas) if titulo(f).startswith(texto)), None)
+        return filas[i][col_total] if i is not None else ""
+
+    mensual = []
+    i = pos("MES")
+    if i is not None:
+        for f in filas[i + 1:]:
+            if not f[0]:
+                break
+            mensual.append({"mes": f[0], "ingresos": f[1], "egresos": f[2], "resultado": f[3], "margen": f[4], "saldo": f[5]})
+    indicadores = []
+    i = pos("INDICADOR")
+    if i is not None:
+        for f in filas[i + 1:]:
+            if not f[0]:
+                break
+            indicadores.append({"nombre": f[0], "valor": f[1], "nota": f[2]})
+    periodo = next((f"{f[2]} al {f[4]}" for f in filas if titulo(f).startswith("PERIODO")), "")
+    return {
+        "periodo": periodo,
+        "ingresos": grupo("INGRESOS", "TOTAL INGRESOS"),
+        "operativos": grupo("EGRESOS OPERATIVOS", "TOTAL EGRESOS OPERATIVOS"),
+        "resultadoOperativo": valor("RESULTADO OPERATIVO"),
+        "duenos": grupo("GASTOS DE LOS DUEÑOS", "TOTAL GASTOS DE LOS DUEÑOS"),
+        "totalEgresos": valor("TOTAL EGRESOS ("),
+        "resultadoNeto": valor("RESULTADO NETO"),
+        "mensual": mensual,
+        "indicadores": indicadores,
+    }
+
+
 @bp.get("/caja/balance")
 def caja_balance():
     datos = _cargar()
@@ -630,8 +683,12 @@ def caja_balance():
     if "resultado" not in r:
         return jsonify(error="El script de tu Google Sheets es una versión anterior. Dirección debe copiar el código "
                              "nuevo del panel («Conexión con Excel») y publicarlo como «Nueva versión».", actualizar=True), 409
+    if not r.get("hoja"):
+        return jsonify(error="El script de tu Google Sheets es una versión anterior. Dirección debe copiar el código "
+                             "nuevo del panel («Conexión con Excel») y publicarlo como «Nueva versión».", actualizar=True), 409
     campos = ("ingresos", "egresos", "resultado", "ultimosIngresos", "ultimosGastos")
     salida = {k: r.get(k) for k in campos}
+    salida["resumen"] = _resumen_balance(r["hoja"])
     salida["leido"] = datetime.now(ZONA).strftime("%H:%M")
     _balance_cache.update(t=time.time(), r=salida)
     return jsonify(salida)
