@@ -1344,13 +1344,14 @@ def api_oficina_voz():
 @app.post("/api/oficina/voz/conectar")
 @requiere_login
 def api_voz_conectar():
-    return _voz(lambda: voces.conectar((request.json or {}).get("clave")))
+    d = request.json or {}
+    return _voz(lambda: voces.conectar(d.get("clave"), d.get("agente", "vera"), bool(d.get("ambas"))))
 
 
 @app.post("/api/oficina/voz/desconectar")
 @requiere_login
 def api_voz_desconectar():
-    return _voz(voces.desconectar)
+    return _voz(lambda: voces.desconectar((request.json or {}).get("agente", "")))
 
 
 @app.post("/api/oficina/voz/elegir")

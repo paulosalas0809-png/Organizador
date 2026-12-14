@@ -593,28 +593,39 @@ const limpiarMd = (t) => String(t || "").split("\n").filter((l) => !/^\s*\|?\s*:
   .map((l) => l.replace(/^#{1,6}\s*/, "").replace(/^\s*[-*+]\s+/, "").replace(/\*\*|__|`/g, "").replace(/^\|(.*)\|$/, (m, c) => c.split("|").map((x) => x.trim()).filter(Boolean).join(" · ")))
   .join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
+let vozCambiar = {};           // mostrar el formulario para cambiar la clave
+function formClave(a, otra, st) {
+  const otraSt = voz.agentes[otra] || {};
+  return `<form class="of-form" data-form="voz-clave" data-ag="${a.id}">
+      <div class="of-form fila" style="margin:0"><input name="clave" type="password" autocomplete="off" required placeholder="Pega aquí la clave de ElevenLabs de ${esc(a.nombre)} (empieza con sk_)" aria-label="Clave de ElevenLabs">
+        <button class="btn" type="submit">Conectar</button></div>
+      <label class="of-check-l"><input type="checkbox" name="ambas" value="1"${otraSt.conectado ? "" : " checked"}> Usar esta misma cuenta también para ${esc(agente(otra).nombre)}</label>
+      ${st.conectado ? `<button class="btn chico sec" type="button" data-acc="voz-no-cambiar" data-id="${a.id}">Cancelar</button>` : ""}
+    </form>`;
+}
 function vistaVoz(a) {
   if (!voz) { cargarVoz(); return `<p class="vacio">Cargando ElevenLabs…</p>`; }
-  if (!voz.conectado) return `<div class="of-voz">
-      <p class="of-mision">Conecta tu cuenta de <b>ElevenLabs</b> para que ${esc(a.nombre)} convierta sus guiones en voz y puedas descargar el audio para tus videos.</p>
-      <ol class="of-pasos">
-        <li>Entra a <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io → Settings → API Keys</a>.</li>
-        <li>Toca <b>«Create API Key»</b>, ponle de nombre <b>Mi Oficina</b> y dale acceso a <b>Text to Speech</b> y <b>Voices</b> (lo demás puede quedar sin acceso).</li>
-        <li>Copia la clave y pégala aquí abajo. Solo se muestra una vez.</li>
-      </ol>
-      <form class="of-form fila" data-form="voz-clave"><input name="clave" type="password" autocomplete="off" required placeholder="Pega aquí tu clave de ElevenLabs" aria-label="Clave de ElevenLabs">
-        <button class="btn" type="submit">Conectar</button></form>
-      <p class="of-nota">🔒 La clave se guarda solo en tu servidor, nunca se vuelve a mostrar y sirve para Vera y Ana. No la mandes por ningún chat.</p>
-      ${voz.error ? `<p class="of-alerta">${esc(voz.error)}</p>` : ""}</div>`;
-  const u = voz.uso, mia = (voz.agentes || {})[a.id];
+  const st = (voz.agentes || {})[a.id] || { conectado: false }, otra = CON_VOZ.find((x) => x !== a.id), nOtra = agente(otra).nombre;
+  const pasos = `<ol class="of-pasos">
+        <li>Entra a <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io → Settings → API Keys</a> con la cuenta que quieres para ${esc(a.nombre)}.</li>
+        <li>Toca <b>«Create API Key»</b>, ponle de nombre <b>Mi Oficina</b> y dale acceso a <b>Text to Speech</b> y <b>Voices</b>.</li>
+        <li>Copia la clave <b>en ese momento</b> (empieza con <b>sk_</b>; no es el «ID») y pégala aquí abajo.</li>
+      </ol>`;
+  if (!st.conectado) return `<div class="of-voz">
+      <p class="of-mision">Conecta <b>ElevenLabs</b> para que ${esc(a.nombre)} convierta sus guiones en voz. Puedes usar <b>una cuenta para cada una</b> (por ejemplo la cuenta de cada marca) o la misma para las dos.</p>
+      ${pasos}${formClave(a, otra, st)}
+      <p class="of-nota">🔒 La clave se guarda solo en tu servidor y nunca se vuelve a mostrar. No la mandes por ningún chat.</p>
+      ${st.error ? `<p class="of-alerta">${esc(st.error)}</p>` : ""}</div>`;
+  const u = st.uso, mia = st.voz;
   const uso = u && u.limite ? `<div class="of-barra"><span>Créditos del mes</span><i style="--p:${Math.min(100, Math.round(100 * u.usados / u.limite))}%"></i><b>${u.usados.toLocaleString("es-PE")} / ${u.limite.toLocaleString("es-PE")}</b></div>` : "";
-  const opciones = (voz.voces || []).map((v) => `<option value="${esc(v.id)}"${mia && mia.id === v.id ? " selected" : ""}>${esc(v.nombre)}${v.desc ? " · " + esc(v.desc) : ""}</option>`).join("");
+  const opciones = (st.voces || []).map((v) => `<option value="${esc(v.id)}"${mia && mia.id === v.id ? " selected" : ""}>${esc(v.nombre)}${v.desc ? " · " + esc(v.desc) : ""}</option>`).join("");
   const modelos = (voz.modelos || []).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join("");
   const txt = vozTexto[a.id] || "";
   const audios = (voz.audios || []).filter((x) => x.agente === a.id);
   return `<div class="of-voz">
-    ${voz.error ? `<p class="of-alerta">${esc(voz.error)}</p>` : ""}
-    <p class="of-mini-t">ElevenLabs conectado ✓ ${u && u.plan ? `· plan ${esc(u.plan)}` : ""}</p>${uso}
+    ${st.error ? `<p class="of-alerta">${esc(st.error)}</p>` : ""}
+    <p class="of-mini-t">ElevenLabs de ${esc(a.nombre)} conectado ✓ · clave …${esc(st.clave_fin)}${u && u.plan ? ` · plan ${esc(u.plan)}` : ""}${st.misma ? ` · misma cuenta que ${esc(nOtra)}` : ` · cuenta propia`}</p>${uso}
+    ${vozCambiar[a.id] ? pasos + formClave(a, otra, st) : ""}
     <div class="of-form of-form-g"><label class="of-mini-t" style="margin:0">Voz de ${esc(a.nombre)}</label>
       <select data-voz-sel="${a.id}" aria-label="Voz">${opciones}</select>
       ${mia && mia.muestra ? `<audio class="of-muestra" controls preload="none" src="${esc(mia.muestra)}"></audio>` : "<span></span>"}</div>
@@ -631,8 +642,9 @@ function vistaVoz(a) {
         <div class="of-audio-acc"><a class="btn chico sec" href="/oficina/audio/${x.id}.mp3?descargar=1">⬇ Descargar</a>
         <button class="btn chico sec of-borrar" data-acc="voz-borrar" data-id="${x.id}">Borrar</button></div></li>`).join("")}</ul>`
       : `<p class="vacio">Aún no hay audios. Escribe un texto arriba o abre una entrega y toca «🎙️ Pasar a voz».</p>`}
-    <p class="of-nota">Plan gratis de ElevenLabs: unos 10 000 créditos al mes y <b>sin permiso para uso comercial</b>; para monetizar videos con estas voces necesitas un plan de pago.
-      ${voz.desde_variable ? "" : `<button class="btn chico sec" data-acc="voz-salir">Desconectar ElevenLabs</button>`}</p>
+    <p class="of-nota">Plan gratis de ElevenLabs: unos 10 000 créditos al mes por cuenta y <b>sin permiso para uso comercial</b>; para monetizar videos con estas voces necesitas un plan de pago.
+      ${voz.desde_variable ? "" : `<button class="btn chico sec" data-acc="voz-cambiar" data-id="${a.id}">Cambiar cuenta de ${esc(a.nombre)}</button>
+      <button class="btn chico sec" data-acc="voz-salir" data-id="${a.id}">Desconectar a ${esc(a.nombre)}</button>`}</p>
   </div>`;
 }
 
@@ -734,7 +746,9 @@ $("#of-cuerpo").addEventListener("click", async (e) => {
     return;
   }
   if (acc === "voz-borrar") { if (confirm("¿Borrar este audio?")) await accionVoz(`/api/oficina/voz/audios/${id}`, {}, "Audio borrado"); return; }
-  if (acc === "voz-salir") { if (confirm("¿Desconectar ElevenLabs? Tus audios se quedan.")) await accionVoz("/api/oficina/voz/desconectar", {}, "ElevenLabs desconectado"); return; }
+  if (acc === "voz-salir") { if (confirm(`¿Desconectar ElevenLabs de ${agente(id).nombre}? Sus audios se quedan.`)) await accionVoz("/api/oficina/voz/desconectar", { agente: id }, "ElevenLabs desconectado"); return; }
+  if (acc === "voz-cambiar") { vozCambiar[id] = true; pintar(); return; }
+  if (acc === "voz-no-cambiar") { vozCambiar[id] = false; pintar(); return; }
   if (acc === "copiar-url") { try { await navigator.clipboard.writeText(conector); toast("Enlace copiado"); } catch (err) { toast("No se pudo copiar"); } }
 });
 
@@ -760,7 +774,8 @@ $("#of-cuerpo").addEventListener("submit", async (e) => {
     const r = await accion("/api/oficina/tareas", { agente: d.agente || f.dataset.ag, titulo: d.titulo, detalle: d.detalle || "" }, "Encargo creado");
     if (r && tab === "oficina") { subtab = "tareas"; pintar(); }
   } else if (f.dataset.form === "voz-clave") {
-    const r = await accionVoz("/api/oficina/voz/conectar", { clave: d.clave }, "¡ElevenLabs conectado!");
+    const r = await accionVoz("/api/oficina/voz/conectar", { clave: d.clave, agente: f.dataset.ag, ambas: !!d.ambas }, d.ambas ? "¡ElevenLabs conectado para Vera y Ana!" : `¡ElevenLabs conectado para ${agente(f.dataset.ag).nombre}!`);
+    if (r) { vozCambiar[f.dataset.ag] = false; pintar(); }
     if (!r && boton && document.body.contains(boton)) boton.disabled = false;
   } else if (f.dataset.form === "voz-gen") {
     vozTexto[f.dataset.ag] = d.texto;

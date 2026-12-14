@@ -230,3 +230,5 @@ body.of::before {
 .of-audios audio { width: 100%; height: 36px; }
 .of-audio-acc { display: flex; gap: 6px; }
 @media (max-width: 760px) { .of-audios li { grid-template-columns: 1fr; } .of-muestra { max-width: 100%; width: 100%; } }
+.of-check-l { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.of-check-l input { width: auto; }

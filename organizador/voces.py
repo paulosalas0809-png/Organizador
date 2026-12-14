@@ -49,11 +49,13 @@ def limpiar_md(texto: str) -> str:
 
 
 class Voces:
+    """Cada agente (Vera y Ana) puede tener su propia cuenta de ElevenLabs o compartir la misma clave."""
+
     def __init__(self, carpeta) -> None:
         self.carpeta = Path(carpeta)
         self.archivo = self.carpeta / "elevenlabs.json"
         self.dir = self.carpeta / "audios"
-        self._cache_voces: tuple[float, list] | None = None
+        self._cache_voces: dict[str, tuple[float, list]] = {}
 
     # ------------------------------------------------------------ datos
     def _cargar(self) -> dict:
@@ -64,6 +66,11 @@ class Voces:
                 d = {}
         d.setdefault("voces", {})
         d.setdefault("audios", [])
+        d.setdefault("claves", {})
+        if d.get("api_key"):  # versión anterior: una sola clave para las dos
+            for ag in AGENTES_VOZ:
+                d["claves"].setdefault(ag, d["api_key"])
+            d.pop("api_key")
         return d
 
     def _guardar(self, d: dict) -> None:
@@ -73,12 +80,19 @@ class Voces:
             tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
             tmp.replace(self.archivo)
 
-    def _clave(self, d: dict | None = None) -> str:
-        return os.environ.get("ELEVENLABS_API_KEY", "").strip() or (d or self._cargar()).get("api_key", "")
+    def _clave(self, agente: str, d: dict | None = None) -> str:
+        return (os.environ.get("ELEVENLABS_API_KEY", "").strip()
+                or (d or self._cargar())["claves"].get(agente, ""))
+
+    def _clave_ok(self, agente: str, d: dict | None = None) -> str:
+        clave = self._clave(agente, d)
+        if not clave:
+            raise ErrorVoz(f"ElevenLabs no está conectado para {AGENTES_VOZ[agente]}. Conéctalo en Mi Oficina → "
+                           f"{AGENTES_VOZ[agente]} → pestaña «🎙️ Voz».")
+        return clave
 
     # ------------------------------------------------------------ API de ElevenLabs
     def _pedir(self, metodo: str, ruta: str, clave: str | None = None, **kw) -> requests.Response:
-        clave = clave or self._clave()
         if not clave:
             raise ErrorVoz("ElevenLabs no está conectado. Conéctalo en Mi Oficina → Vera o Ana → 🎙️ Voz.")
         try:
@@ -106,48 +120,51 @@ class Voces:
                            + (detalle[:200] if detalle else ""))
         raise ErrorVoz(f"ElevenLabs respondió con un error ({r.status_code}). {detalle[:200]}".strip())
 
-    def _voces_api(self, clave: str | None = None, forzar: bool = False) -> list[dict]:
-        if not forzar and not clave and self._cache_voces and time.time() - self._cache_voces[0] < 600:
-            return self._cache_voces[1]
+    def _voces_api(self, clave: str, forzar: bool = False) -> list[dict]:
+        c = self._cache_voces.get(clave)
+        if not forzar and c and time.time() - c[0] < 600:
+            return c[1]
         vs = []
         for v in self._pedir("GET", "/v1/voices", clave).json().get("voices", []):
             et = v.get("labels") or {}
             desc = ", ".join(str(et[k]) for k in ("gender", "accent", "age", "use_case", "descriptive") if et.get(k))
             vs.append({"id": v.get("voice_id"), "nombre": v.get("name") or "Voz", "desc": desc,
                        "muestra": v.get("preview_url") or "", "tipo": v.get("category") or ""})
-        if not clave:
-            self._cache_voces = (time.time(), vs)
+        self._cache_voces[clave] = (time.time(), vs)
         return vs
 
-    def _uso(self) -> dict | None:
+    def _uso(self, clave: str) -> dict | None:
         try:
-            j = self._pedir("GET", "/v1/user/subscription", timeout=15).json()
+            j = self._pedir("GET", "/v1/user/subscription", clave, timeout=15).json()
         except ErrorVoz:
             return None
         return {"usados": j.get("character_count", 0), "limite": j.get("character_limit", 0), "plan": j.get("tier", ""),
                 "renueva": j.get("next_character_count_reset_unix")}
 
     # ------------------------------------------------------------ acciones
-    def conectar(self, clave: str) -> dict:
+    def conectar(self, clave: str, agente: str = "vera", ambas: bool = False) -> dict:
+        agente = _agente(agente)
         clave = str(clave or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9_\-]{20,120}", clave):
             raise ErrorVoz("Esa no parece una clave de ElevenLabs. Cópiala completa desde elevenlabs.io → Settings → API Keys.")
         if not clave.startswith("sk_"):
             raise ErrorVoz("Pegaste el ID de la clave, no la clave. La clave empieza con «sk_» y ElevenLabs solo la muestra una vez, "
                            "al crearla. Crea una clave nueva (Create API Key), cópiala en ese momento y pégala aquí.")
-        voces = self._voces_api(clave)
+        voces = self._voces_api(clave, forzar=True)
         d = self._cargar()
-        d["api_key"] = clave
-        d["conectado"] = datetime.now().isoformat(timespec="seconds")
+        for ag in (AGENTES_VOZ if ambas else [agente]):
+            viejo = d["claves"].get(ag)
+            d["claves"][ag] = clave
+            if viejo and viejo != clave:
+                d["voces"].pop(ag, None)  # otra cuenta: sus voces pueden ser distintas
         self._guardar(d)
-        self._cache_voces = (time.time(), voces)
-        return {"voces": len(voces)}
+        return {"voces": len(voces), "agentes": list(AGENTES_VOZ) if ambas else [agente]}
 
-    def desconectar(self) -> dict:
+    def desconectar(self, agente: str = "") -> dict:
         d = self._cargar()
-        d.pop("api_key", None)
+        for ag in ([_agente(agente)] if agente else list(AGENTES_VOZ)):
+            d["claves"].pop(ag, None)
         self._guardar(d)
-        self._cache_voces = None
         return {"ok": True}
 
     def _voz_de(self, agente: str, d: dict, voces: list[dict]) -> dict:
@@ -156,14 +173,14 @@ class Voces:
         if v:
             return v
         if not voces:
-            raise ErrorVoz("Tu cuenta de ElevenLabs no tiene voces disponibles.")
+            raise ErrorVoz("Esa cuenta de ElevenLabs no tiene voces disponibles.")
         # por defecto: Vera la primera voz femenina, Ana la segunda (o la primera que haya)
         fem = [x for x in voces if "female" in x["desc"].lower()] or voces
         return fem[min(1 if agente == "ana" else 0, len(fem) - 1)]
 
     def elegir_voz(self, agente: str, voz: str) -> dict:
         agente = _agente(agente)
-        voces = self._voces_api()
+        voces = self._voces_api(self._clave_ok(agente))
         q = str(voz or "").strip().lower()
         v = next((x for x in voces if x["id"].lower() == q or x["nombre"].lower() == q), None) or \
             next((x for x in voces if q and q in x["nombre"].lower()), None)
@@ -183,8 +200,9 @@ class Voces:
             raise ErrorVoz(f"El texto es muy largo ({len(texto)} letras). El máximo por audio es {MAX_TEXTO}: divídelo en partes.")
         modelo = modelo if modelo in MODELOS else "eleven_multilingual_v2"
         d = self._cargar()
-        voz = self._voz_de(agente, d, self._voces_api())
-        r = self._pedir("POST", f"/v1/text-to-speech/{voz['id']}?output_format=mp3_44100_128",
+        clave = self._clave_ok(agente, d)
+        voz = self._voz_de(agente, d, self._voces_api(clave))
+        r = self._pedir("POST", f"/v1/text-to-speech/{voz['id']}?output_format=mp3_44100_128", clave,
                         json={"text": texto, "model_id": modelo}, timeout=150)
         if "audio" not in r.headers.get("content-type", "audio/mpeg"):
             raise ErrorVoz("ElevenLabs no devolvió un audio. Intenta de nuevo.")
@@ -223,34 +241,39 @@ class Voces:
 
     def estado(self, con_api: bool = True) -> dict:
         d = self._cargar()
-        clave = self._clave(d)
-        res = {"conectado": bool(clave), "desde_variable": bool(os.environ.get("ELEVENLABS_API_KEY", "").strip()),
-               "clave_fin": clave[-4:] if clave else "", "audios": list(reversed(d["audios"])), "modelos": list(MODELOS.items()),
-               "agentes": {}, "voces": [], "uso": None, "error": ""}
-        if clave and con_api:
-            try:
-                voces = self._voces_api()
-                res["voces"] = voces
-                res["agentes"] = {a: self._voz_de(a, d, voces) for a in AGENTES_VOZ}
-                res["uso"] = self._uso()
-            except ErrorVoz as e:
-                res["error"] = str(e)
+        res = {"desde_variable": bool(os.environ.get("ELEVENLABS_API_KEY", "").strip()), "audios": list(reversed(d["audios"])),
+               "modelos": list(MODELOS.items()), "agentes": {}}
+        claves = {ag: self._clave(ag, d) for ag in AGENTES_VOZ}
+        for ag, clave in claves.items():
+            otra = next(o for o in AGENTES_VOZ if o != ag)
+            e = {"conectado": bool(clave), "clave_fin": clave[-4:] if clave else "", "misma": bool(clave) and clave == claves[otra],
+                 "voces": [], "voz": None, "uso": None, "error": ""}
+            if clave and con_api:
+                try:
+                    e["voces"] = self._voces_api(clave)
+                    e["voz"] = self._voz_de(ag, d, e["voces"])
+                    e["uso"] = self._uso(clave)
+                except ErrorVoz as err:
+                    e["error"] = str(err)
+            res["agentes"][ag] = e
+        res["conectado"] = any(e["conectado"] for e in res["agentes"].values())
         return res
 
     def texto(self) -> str:
         e = self.estado()
-        if not e["conectado"]:
-            return ("ElevenLabs no está conectado. El usuario debe conectarlo en Mi Oficina → Vera o Ana → pestaña «🎙️ Voz» "
-                    "(pega su clave de elevenlabs.io → Settings → API Keys). Nunca le pidas la clave por el chat.")
-        if e["error"]:
-            return "ElevenLabs conectado, pero hay un problema: " + e["error"]
-        u = e["uso"]
-        partes = ["ElevenLabs conectado."]
-        if u and u.get("limite"):
-            partes.append(f"Créditos usados este mes: {u['usados']:,} de {u['limite']:,} (plan {u['plan']}).")
-        for a, v in e["agentes"].items():
-            partes.append(f"Voz de {AGENTES_VOZ[a]}: {v['nombre']} ({v['desc']}).")
-        partes.append("Voces disponibles: " + "; ".join(f"{v['nombre']} ({v['desc']})" for v in e["voces"][:40]))
+        partes = []
+        for ag, x in e["agentes"].items():
+            n = AGENTES_VOZ[ag]
+            if not x["conectado"]:
+                partes.append(f"{n}: ElevenLabs no conectado (el usuario lo conecta en Mi Oficina → {n} → «🎙️ Voz»; nunca le pidas la clave por el chat).")
+                continue
+            if x["error"]:
+                partes.append(f"{n}: conectado, pero hay un problema: {x['error']}")
+                continue
+            u = x["uso"]
+            partes.append(f"{n}: conectado{' (misma cuenta que la otra)' if x['misma'] else ''}. Voz: {x['voz']['nombre']} ({x['voz']['desc']})."
+                          + (f" Créditos usados: {u['usados']:,} de {u['limite']:,} (plan {u['plan']})." if u and u.get("limite") else "")
+                          + " Voces disponibles: " + "; ".join(f"{v['nombre']} ({v['desc']})" for v in x["voces"][:30]))
         if e["audios"]:
             partes.append("Últimos audios: " + "; ".join(f"«{x['titulo']}» de {AGENTES_VOZ.get(x['agente'], x['agente'])}" for x in e["audios"][:8]))
         return "\n".join(partes)
