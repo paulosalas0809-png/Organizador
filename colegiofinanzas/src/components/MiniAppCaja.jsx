@@ -194,17 +194,6 @@ function Registro() {
           })}
       </div>
 
-      {tipo !== "balance" && (
-        <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/60 dark:bg-amber-500/10 dark:text-amber-100">
-          <b className="block text-lg leading-tight">⚠️ Actualiza la app antes de registrar</b>
-          <span className="mt-1 block text-sm">Así se guarda con la fecha correcta. Hoy es <b>{new Date().toLocaleDateString("es-PE", { weekday: "long", day: "numeric", month: "long" })}</b>.</span>
-          <button type="button" onClick={actualizarApp}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 py-3.5 text-base font-bold text-white shadow-lg shadow-amber-500/30 transition hover:bg-amber-600 active:scale-95">
-            <RefreshCw size={20} />ACTUALIZAR APP
-          </button>
-        </div>
-      )}
-
       {tipo === "balance" ? <PanelBalance /> : (<>
       <form onSubmit={enviar} className="card space-y-4 !p-4">
         {esIngreso && (
@@ -362,13 +351,6 @@ function Registro() {
     </div>
   );
 }
-
-// Recarga la app desde el servidor (sin copia guardada) y conserva la sesión.
-const actualizarApp = () => {
-  const url = new URL(window.location.href);
-  url.searchParams.set("r", String(Date.now()));
-  window.location.replace(url.toString());
-};
 
 const fechaCorta = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
 
