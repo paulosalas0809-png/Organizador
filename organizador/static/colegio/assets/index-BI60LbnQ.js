@@ -79,7 +79,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
 // DriveApp.getFiles() ← esta línea pide el permiso para exportar el libro; no la borres.
 
 const CLAVE = "${e}";
-const VERSION = 6;
+const VERSION = 7;
 const HOJA_GASTOS = "GASTOS 2026";
 const HOJA_INGRESOS = "INGRESOS 2026 REGULAR";
 const COLUMNA_ID = "ID APP";
@@ -100,6 +100,7 @@ function doPost(e) {
     const faltan = [HOJA_GASTOS, HOJA_INGRESOS].filter(function (n) { return !libro.getSheetByName(n); });
     if (faltan.length) return responder({ ok: false, error: "No encuentro la hoja: " + faltan.join(", ") });
     if (d.accion === "balance") return responder(balance(libro));
+    if (d.accion === "ids") return responder({ ok: true, version: VERSION, ids: idsVivos(libro) });
     if (d.accion === "prueba") return responder({ ok: true, version: VERSION, mensaje: "Conexión correcta con «" + libro.getName() + "»" });
     if (d.tipo !== "gasto" && d.tipo !== "ingreso") return responder({ ok: false, error: "Pedido no reconocido." });
 
@@ -147,6 +148,26 @@ function doPost(e) {
   } finally {
     candado.releaseLock();
   }
+}
+
+// ---------------------------------------------------------------- filas que siguen en la hoja (solo lectura)
+
+function idsVivos(libro) {
+  const salida = [];
+  [[HOJA_GASTOS, 3], [HOJA_INGRESOS, 6]].forEach(function (par) {
+    const h = libro.getSheetByName(par[0]);
+    if (!h || h.getLastRow() < 2) return;
+    const titulos = h.getRange(1, 1, 1, Math.max(h.getLastColumn(), 1)).getValues()[0];
+    const c = titulos.indexOf(COLUMNA_ID) + 1;
+    if (c < 1) return;
+    const v = h.getRange(2, 1, h.getLastRow() - 1, c).getValues();
+    v.forEach(function (r) {
+      const id = String(r[c - 1] || "").trim();
+      const conDatos = r.slice(0, par[1]).some(function (x) { return x !== "" && x !== null; });
+      if (id && conDatos) salida.push(id);
+    });
+  });
+  return salida;
 }
 
 // ---------------------------------------------------------------- balance (solo lectura)

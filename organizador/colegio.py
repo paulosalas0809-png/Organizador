@@ -339,6 +339,8 @@ def _sincronizar(tx_id: str, accion: str = "crear", intentos: int = 3) -> None:
             actual["syncAccion"] = accion
             if ok and cambios is not None:
                 actual["cambiosHoja"] = cambios
+            if ok:
+                actual["enviado"] = time.time()
             _guardar(datos)
         if ok:
             return
@@ -565,6 +567,7 @@ def _mios(datos: dict, u: dict) -> list[dict]:
 
 @bp.get("/caja/sesion")
 def caja_sesion():
+    _revisar_si_toca()
     datos = _cargar()
     u = _usuario_activo(datos)
     if u is None:
@@ -604,6 +607,39 @@ def caja_registrar():
     if _hay_destino(datos):
         _en_segundo_plano(tx["id"], "crear")
     return jsonify(ok=True, recientes=_mios(datos, u))
+
+
+# ---------------------------------------------------------------- filas borradas en la hoja
+
+_ultima_revision = [0.0]
+
+
+def _revisar_borrados() -> None:
+    """Si alguien borró en el Sheets una fila que vino de la app, también se quita de la app (de todas las cuentas)."""
+    datos = _cargar()
+    url = datos["config"].get("webhook")
+    if not url:
+        return
+    ok, r = _pedir(url, {"accion": "ids"}, limite=4 * 1024 * 1024, espera=60)
+    if not ok or not isinstance(r, dict) or not isinstance(r.get("ids"), list):
+        return                                   # script antiguo o sin respuesta: no se toca nada
+    vivos = {str(x) for x in r["ids"]}
+    limite = time.time() - 180                   # deja 3 minutos a lo recién enviado
+    with _candado:
+        datos = _cargar()
+        quedan = [t for t in datos["tx"]
+                  if not (t.get("sync") == "ok" and t.get("origen") != "excel" and not t.get("demo")
+                          and t["id"] not in vivos and t.get("enviado", 0) < limite)]
+        if len(quedan) != len(datos["tx"]):
+            print(f"[colegio] {len(datos['tx']) - len(quedan)} registros se quitaron de la app porque ya no están en la hoja", flush=True)
+            datos["tx"] = quedan
+            _guardar(datos)
+
+
+def _revisar_si_toca() -> None:
+    if time.time() - _ultima_revision[0] > 60:
+        _ultima_revision[0] = time.time()
+        threading.Thread(target=_revisar_borrados, daemon=True).start()
 
 
 # ---------------------------------------------------------------- balance (solo con permiso)
@@ -678,6 +714,8 @@ def caja_balance():
     if _balance_cache.get("t", 0) > time.time() - 45 and request.args.get("forzar") != "1":
         return jsonify(_balance_cache["r"])
     ok, r = _pedir(url, {"accion": "balance"}, limite=400 * 1024, espera=60)
+    if not ok and "no reconocido" in str(r).lower():
+        ok, r = True, {}
     if not ok:
         return jsonify(error=f"No pude leer el balance del libro: {r}"), 502
     if "resultado" not in r:
@@ -791,6 +829,7 @@ def _estado(datos: dict):
 @bp.get("/admin/datos")
 @admin
 def admin_datos():
+    _revisar_si_toca()
     datos = _cargar()
     _refrescar_si_toca(datos)
     return _estado(datos)
