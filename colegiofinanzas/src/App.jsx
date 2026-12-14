@@ -9,6 +9,30 @@ import AdminDashboard from "./components/AdminDashboard.jsx";
 //   /colegio            → Panel Directivo, protegido por el PIN de Dirección
 // Versión que está corriendo (nombre del archivo compilado) y aviso/recarga cuando se publica otra.
 const miVersion = () => (document.querySelector('script[src*="/assets/index-"]')?.getAttribute("src") || "").split("/").pop();
+// Al volver a la app de caja (después de 30 s fuera, o si cambió el día) se recarga entera,
+// igual que si se abriera de nuevo: así siempre entra actualizada y con la fecha de hoy.
+function useRecargarAlEntrar(activo) {
+  useEffect(() => {
+    if (!activo) return undefined;
+    const diaDe = () => new Date().toDateString();
+    const dia = diaDe();
+    let salio = 0;
+    const cambio = () => {
+      if (document.visibilityState === "hidden") { salio = Date.now(); return; }
+      const fuera = salio ? Date.now() - salio : 0;
+      if ((fuera > 30000 || diaDe() !== dia) && !window.__cfOcupado) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("r", String(Date.now()));
+        window.location.replace(url.toString());
+      }
+    };
+    document.addEventListener("visibilitychange", cambio);
+    const volvio = (e) => { if (e.persisted) { salio = 1; cambio(); } };   // restaurada desde la memoria del navegador
+    window.addEventListener("pageshow", volvio);
+    return () => { document.removeEventListener("visibilitychange", cambio); window.removeEventListener("pageshow", volvio); };
+  }, [activo]);
+}
+
 function useAutoActualizar() {
   const [nueva, setNueva] = useState(false);
   useEffect(() => {
@@ -45,6 +69,7 @@ export default function App() {
   // El enlace ?view=caja queda fijo en ese modo: no ofrece ningún camino hacia el panel
   const soloCaja = vistaInicial() === "caja";
   const versionNueva = useAutoActualizar();
+  useRecargarAlEntrar(soloCaja);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", oscuro);
