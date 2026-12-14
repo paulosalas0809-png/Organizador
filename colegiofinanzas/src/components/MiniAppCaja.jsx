@@ -15,17 +15,16 @@ export default function MiniAppCaja({ incrustada = false }) {
     const t = setInterval(() => { if (!document.hidden) cargarCaja(); }, 30000);
     return () => clearInterval(t);
   }, [cargarCaja]);
-  // Al volver a la app sin versión nueva: se refrescan datos y fecha al instante, sin recargar la página
-  const [vuelta, setVuelta] = useState(0);
+  // Al volver a la app sin versión nueva: se refrescan datos al instante, sin recargar ni tocar el formulario
   useEffect(() => {
-    const f = () => { cargarCaja(); setVuelta((n) => n + 1); };
+    const f = () => { cargarCaja(); };
     window.addEventListener("cf-refrescar", f);
     return () => window.removeEventListener("cf-refrescar", f);
   }, [cargarCaja]);
 
   return (
     <div className={incrustada ? "" : "mx-auto min-h-screen max-w-md px-3 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"}>
-      {!caja.listo ? <p className="p-16 text-center text-sm text-slate-500">Cargando…</p> : caja.usuario ? <Registro key={vuelta} /> : <Ingreso />}
+      {!caja.listo ? <p className="p-16 text-center text-sm text-slate-500">Cargando…</p> : caja.usuario ? <Registro /> : <Ingreso />}
     </div>
   );
 }
@@ -97,7 +96,7 @@ function Registro() {
   const [f, setF] = useState(VACIO);
   const [fechaMov, setFechaMov] = useState("");   // "" = hoy (se calcula al registrar, aunque la app quede abierta varios días)
   const [, setReloj] = useState(0);
-  useEffect(() => { window.__cfOcupado = Boolean(f.monto || f.concepto || f.alumno || f.docente || f.nOperacion); });
+  useEffect(() => { window.__cfOcupado = Boolean(f.monto || f.concepto || f.alumno || f.docente || f.nOperacion || f.grado || f.nota || f.meses.length || fechaMov); });
   useEffect(() => { const f = () => setReloj((n) => n + 1); document.addEventListener("visibilitychange", f); const t = setInterval(f, 60000); return () => { document.removeEventListener("visibilitychange", f); clearInterval(t); }; }, []);
   const [grados, setGrados] = useState(null);
   const [docentes, setDocentes] = useState(null);
@@ -116,6 +115,16 @@ function Registro() {
 
   useEffect(() => {
     api("/caja/alumnos").then((r) => { setGrados(r.grados || []); setDocentes(r.docentes || []); }).catch(() => { setGrados([]); setDocentes([]); });
+  }, []);
+  // Al volver a la app: fecha de hoy y listas al día, sin borrar nada de lo que ya se eligió o escribió
+  useEffect(() => {
+    const f = () => {
+      setReloj((n) => n + 1);
+      setRefrescar((n) => n + 1);
+      api("/caja/alumnos").then((r) => { if (r.grados?.length) setGrados(r.grados); if (r.docentes) setDocentes(r.docentes); }).catch(() => {});
+    };
+    window.addEventListener("cf-refrescar", f);
+    return () => window.removeEventListener("cf-refrescar", f);
   }, []);
   const docente = docentes?.find((d) => d.nombre === f.docente);
   const grado = grados?.find((g) => g.hoja === f.grado);

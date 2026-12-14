@@ -25,7 +25,7 @@ function useRecargarAlEntrar(activo) {
     const cambio = async () => {
       if (document.visibilityState === "hidden") { salio = Date.now(); return; }
       const fuera = salio ? Date.now() - salio : 0;
-      if (!(fuera > 30000 || diaDe() !== dia) || window.__cfOcupado) return;
+      if (!(fuera > 30000 || diaDe() !== dia)) return;
       dia = diaDe();
       window.dispatchEvent(new Event("cf-refrescar"));          // al instante: datos y fecha de hoy
       try {
