@@ -232,3 +232,32 @@ body.of::before {
 @media (max-width: 760px) { .of-audios li { grid-template-columns: 1fr; } .of-muestra { max-width: 100%; width: 100%; } }
 .of-check-l { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 .of-check-l input { width: auto; }
+
+/* ANIME ZONE */
+.of-pedido { display: flex; width: 100%; gap: 8px; align-items: center; margin: 0 0 12px; padding: 12px 16px; border: 2px solid #f59e0b; border-radius: 16px;
+  background: #fef3c7; color: #78350f; font: inherit; font-size: 15px; text-align: left; cursor: pointer; animation: of-latido 2s ease-in-out infinite; }
+.of-pedido span { margin-left: auto; font-weight: 700; white-space: nowrap; }
+@keyframes of-latido { 50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, .25); } }
+.of-anime { border: 1.5px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; background: #fff; }
+.of-anime.e-esperando_ok { border-color: #f59e0b; background: #fffbeb; }
+.of-anime.e-publicado { border-color: #22c55e; }
+.of-anime.e-error { border-color: #ef4444; }
+.of-anime-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.of-anime-top small { color: var(--muted); font-size: 12px; }
+.of-pasos-anime { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.of-paso { font-size: 12.5px; padding: 5px 10px; border-radius: 999px; background: #f1f5f9; color: #64748b; font-weight: 600; }
+.of-paso.ok { background: #dcfce7; color: #166534; }
+.of-paso.on { background: #4338ca; color: #fff; }
+.of-pedido-txt { margin: 6px 0 10px; padding: 8px 12px; border-radius: 12px; background: #fef3c7; color: #78350f; font-weight: 700; font-size: 14px; }
+.of-video { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-top: 8px; background: #fff; }
+.of-video header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.of-video header b { font-size: 14.5px; }
+.of-hora { font-weight: 700; color: #4338ca; white-space: nowrap; font-size: 13.5px; }
+.of-video-meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.of-red { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-weight: 600; }
+.of-red.mal { background: #fee2e2; color: #991b1b; }
+.of-video-txt { white-space: pre-wrap; font-size: 13.5px; margin: 4px 0 0; color: #334155; }
+.of-historial { margin-top: 10px; }
+.of-historial summary { cursor: pointer; font-weight: 700; font-size: 13.5px; }
+.of-historial li span { text-align: right; font-size: 13px; }
+.of-pedido-m { flex: 1; text-align: left; }
