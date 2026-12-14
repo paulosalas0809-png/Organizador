@@ -15,7 +15,7 @@ export const appsScript = (clave) => `// ColegioFinanzas OS → libro del colegi
 // DriveApp.getFiles() ← esta línea pide el permiso para exportar el libro; no la borres.
 
 const CLAVE = "${clave}";
-const VERSION = 4;
+const VERSION = 5;
 const HOJA_GASTOS = "GASTOS 2026";
 const HOJA_INGRESOS = "INGRESOS 2026 REGULAR";
 const COLUMNA_ID = "ID APP";
@@ -35,6 +35,7 @@ function doPost(e) {
     if (d.accion === "leer") return responder({ ok: true, xlsx: exportar(libro) });
     const faltan = [HOJA_GASTOS, HOJA_INGRESOS].filter(function (n) { return !libro.getSheetByName(n); });
     if (faltan.length) return responder({ ok: false, error: "No encuentro la hoja: " + faltan.join(", ") });
+    if (d.accion === "balance") return responder(balance(libro));
     if (d.accion === "prueba") return responder({ ok: true, version: VERSION, mensaje: "Conexión correcta con «" + libro.getName() + "»" });
     if (d.tipo !== "gasto" && d.tipo !== "ingreso") return responder({ ok: false, error: "Pedido no reconocido." });
 
@@ -82,6 +83,35 @@ function doPost(e) {
   } finally {
     candado.releaseLock();
   }
+}
+
+// ---------------------------------------------------------------- balance (solo lectura)
+
+function balance(libro) {
+  const bg = libro.getSheetByName("BALANCE GENERAL");
+  const tot = bg ? bg.getRange("A5:G5").getValues()[0] : [];
+  function ultimas(nombre, cols) {
+    const h = libro.getSheetByName(nombre);
+    if (!h || h.getLastRow() < 2) return [];
+    const n = h.getLastRow();
+    const desde = Math.max(2, n - 400);
+    const v = h.getRange(desde, 1, n - desde + 1, cols).getValues();
+    const salida = [];
+    let ultimaFecha = null;
+    v.forEach(function (r) {
+      const fc = nombre === HOJA_GASTOS ? r[2] : r[0];
+      if (fc instanceof Date) ultimaFecha = fc;
+      const monto = numero(nombre === HOJA_GASTOS ? r[1] : r[3]);
+      if (!monto) return;
+      const f = fc instanceof Date ? fc : ultimaFecha;
+      const dia = f ? Utilities.formatDate(f, libro.getSpreadsheetTimeZone(), "yyyy-MM-dd") : "";
+      salida.push(nombre === HOJA_GASTOS ? { fecha: dia, concepto: String(r[0]), monto: monto }
+        : { fecha: dia, concepto: String(r[1]), monto: monto, medio: String(r[2]), grado: String(r[4]), mes: String(r[5]) });
+    });
+    return salida.slice(-25).reverse();
+  }
+  return { ok: true, version: VERSION, ingresos: numero(tot[0]), egresos: numero(tot[3]), resultado: numero(tot[6]),
+           ultimosIngresos: ultimas(HOJA_INGRESOS, 6), ultimosGastos: ultimas(HOJA_GASTOS, 3) };
 }
 
 // ---------------------------------------------------------------- hoja del grado

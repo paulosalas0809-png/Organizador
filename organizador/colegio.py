@@ -134,7 +134,15 @@ def _ejemplo() -> dict:
 def _cargar() -> dict:
     with _candado:
         if ARCHIVO.exists():
-            return json.loads(ARCHIVO.read_text(encoding="utf-8"))
+            datos = json.loads(ARCHIVO.read_text(encoding="utf-8"))
+            if not datos["config"].get("balanceInicial"):
+                # Primera vez: la pestaña Balance queda permitida para Dirección (PAULO) y el gerente (JAIME).
+                for u in datos["usuarios"]:
+                    if u["nombre"].strip().upper() in ("PAULO", "JAIME"):
+                        u["verBalance"] = True
+                datos["config"]["balanceInicial"] = True
+                _guardar(datos)
+            return datos
         datos = _ejemplo()
         _guardar(datos)
         return datos
@@ -184,7 +192,8 @@ def _usuario_activo(datos: dict):
 
 
 def _publico(u: dict) -> dict:
-    return {"id": u["id"], "nombre": u["nombre"], "cargo": u["cargo"], "permiso": u["permiso"], "tope": u["tope"]}
+    return {"id": u["id"], "nombre": u["nombre"], "cargo": u["cargo"], "permiso": u["permiso"], "tope": u["tope"],
+            "verBalance": bool(u.get("verBalance"))}
 
 
 # ---------------------------------------------------------------- envío a Excel / Sheets
@@ -597,6 +606,37 @@ def caja_registrar():
     return jsonify(ok=True, recientes=_mios(datos, u))
 
 
+# ---------------------------------------------------------------- balance (solo con permiso)
+
+_balance_cache: dict = {}
+
+
+@bp.get("/caja/balance")
+def caja_balance():
+    datos = _cargar()
+    u = _usuario_activo(datos)
+    if u is None:
+        return jsonify(error="Tu acceso está bloqueado o tu sesión terminó.", bloqueado=True), 403
+    if not u.get("verBalance"):
+        return jsonify(error="No tienes permiso para ver el balance."), 403
+    url = datos["config"].get("webhook")
+    if not url:
+        return jsonify(error="El libro todavía no está conectado con el script."), 503
+    if _balance_cache.get("t", 0) > time.time() - 45 and request.args.get("forzar") != "1":
+        return jsonify(_balance_cache["r"])
+    ok, r = _pedir(url, {"accion": "balance"}, limite=400 * 1024, espera=60)
+    if not ok:
+        return jsonify(error=f"No pude leer el balance del libro: {r}"), 502
+    if "resultado" not in r:
+        return jsonify(error="El script de tu Google Sheets es una versión anterior. Dirección debe copiar el código "
+                             "nuevo del panel («Conexión con Excel») y publicarlo como «Nueva versión».", actualizar=True), 409
+    campos = ("ingresos", "egresos", "resultado", "ultimosIngresos", "ultimosGastos")
+    salida = {k: r.get(k) for k in campos}
+    salida["leido"] = datetime.now(ZONA).strftime("%H:%M")
+    _balance_cache.update(t=time.time(), r=salida)
+    return jsonify(salida)
+
+
 # ---------------------------------------------------------------- pagos por identificar
 
 
@@ -768,7 +808,8 @@ def _datos_usuario(d: dict, datos: dict, propio: str | None = None):
         tope = max(0, float(d.get("tope") or 0))
     except (TypeError, ValueError):
         return None, "El tope no es válido."
-    return {"nombre": nombre, "cargo": cargo, "pin": pin, "permiso": permiso, "tope": tope, "activo": bool(d.get("activo", True))}, None
+    return {"nombre": nombre, "cargo": cargo, "pin": pin, "permiso": permiso, "tope": tope, "activo": bool(d.get("activo", True)),
+            "verBalance": bool(d.get("verBalance"))}, None
 
 
 @bp.post("/admin/usuarios")

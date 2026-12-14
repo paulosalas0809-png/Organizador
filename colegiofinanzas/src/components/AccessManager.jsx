@@ -5,7 +5,7 @@ import { PERMISOS, soles } from "../lib/format.js";
 
 // Dirección decide quién usa la Mini-App, con qué PIN, qué puede registrar y hasta qué monto.
 const enlaceCaja = () => `${window.location.origin}${window.location.pathname}?view=caja`;
-const NUEVO = { nombre: "", cargo: "", pin: "", permiso: "ambos", tope: 500, activo: true };
+const NUEVO = { nombre: "", cargo: "", pin: "", permiso: "ambos", tope: 500, activo: true, verBalance: false };
 
 export default function AccessManager() {
   const { datos, crearUsuario, editarUsuario, borrarUsuario, avisar } = useFinance();
@@ -54,7 +54,7 @@ export default function AccessManager() {
                   <i className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${u.activo ? "translate-x-5" : ""}`} /></button>
               </div>
               <dl className="grid grid-cols-3 gap-2 text-xs">
-                <Dato t="PIN" v={<span className="num tracking-widest">{u.pin}</span>} /><Dato t="Permiso" v={PERMISOS[u.permiso]} /><Dato t="Tope por registro" v={u.tope > 0 ? soles(u.tope, 0) : "Sin tope"} />
+                <Dato t="PIN" v={<span className="num tracking-widest">{u.pin}</span>} /><Dato t="Permiso" v={`${PERMISOS[u.permiso]}${u.verBalance ? " + Balance" : ""}`} /><Dato t="Tope por registro" v={u.tope > 0 ? soles(u.tope, 0) : "Sin tope"} />
               </dl>
               <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300"><b className="num">{s.n}</b> registros · <b className="num">{soles(s.monto)}</b> procesados</p>
               <div className="flex gap-2">
@@ -89,7 +89,10 @@ export default function AccessManager() {
                     );
                   })}
                 </div>
-                <span className="mt-1 block text-xs text-slate-500">Marca las dos para que pueda registrar ingresos y gastos.</span></fieldset>
+                <span className="mt-1 block text-xs text-slate-500">Marca las dos para que pueda registrar ingresos y gastos.</span>
+                <label className={`mt-2 flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium ${form.verBalance ? "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200" : "border-slate-200 dark:border-slate-700"}`}>
+                  <input type="checkbox" checked={Boolean(form.verBalance)} onChange={(e) => setForm({ ...form, verBalance: e.target.checked })} className="h-4 w-4 accent-amber-600" />Puede ver el Balance (dinero total y últimos movimientos)
+                </label></fieldset>
             </div>
             <p className="text-xs text-slate-500">Deja el monto máximo en 0 para no poner tope.</p>
             <div className="flex justify-end gap-2"><button type="button" onClick={() => setForm(null)} className="btn-sec">Cancelar</button><button className="btn">Guardar</button></div>

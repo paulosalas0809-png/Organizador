@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDownCircle, ArrowUpCircle, Check, Delete, GraduationCap, LogOut, ShieldAlert, UserRound } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, Check, Delete, GraduationCap, LogOut, RefreshCw, Scale, ShieldAlert, UserRound } from "lucide-react";
 import { useFinance } from "../context/FinanceContext.jsx";
 import { MESES_PAGO, METODOS, SYNC, soles } from "../lib/format.js";
 import { api } from "../services/api.js";
@@ -85,6 +85,7 @@ function Registro() {
   const { caja, registrar, salirCaja } = useFinance();
   const u = caja.usuario;
   const tipos = u.permiso === "ingresos" ? ["ingreso"] : u.permiso === "gastos" ? ["gasto"] : ["ingreso", "gasto"];
+  const pestanas = u.verBalance ? [...tipos, "balance"] : tipos;
   const [tipo, setTipo] = useState(tipos[0]);
   const [f, setF] = useState(VACIO);
   const [fechaMov, setFechaMov] = useState("");   // "" = hoy (se calcula al registrar, aunque la app quede abierta varios días)
@@ -180,19 +181,21 @@ function Registro() {
         </div>
       )}
 
-      <form onSubmit={enviar} className="card space-y-4 !p-4">
-        <div className={`grid gap-2 ${tipos.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
-          {tipos.map((t) => {
-            const activo = tipo === t, ing = t === "ingreso";
+      <div className={`grid gap-2 ${pestanas.length === 3 ? "grid-cols-3" : pestanas.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+          {pestanas.map((t) => {
+            const activo = tipo === t, ing = t === "ingreso", bal = t === "balance";
+            const color = bal ? "bg-amber-500 text-white shadow-lg shadow-amber-500/25" : ing ? "bg-emerald-600 text-white shadow-lg shadow-emerald-600/25" : "bg-coral-500 text-white shadow-lg shadow-coral-500/25";
             return (
               <button type="button" key={t} onClick={() => { setTipo(t); setError(""); }}
-                className={`flex items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold transition ${activo ? (ing ? "bg-emerald-600 text-white shadow-lg shadow-emerald-600/25" : "bg-coral-500 text-white shadow-lg shadow-coral-500/25") : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}>
-                {ing ? <ArrowDownCircle size={20} /> : <ArrowUpCircle size={20} />}{ing ? "+ INGRESO" : "− GASTO"}
+                className={`flex items-center justify-center gap-1.5 rounded-2xl py-4 font-bold transition ${pestanas.length === 3 ? "text-sm" : "text-base"} ${activo ? color : "bg-white text-slate-500 shadow-sm dark:bg-slate-800"}`}>
+                {bal ? <Scale size={18} /> : ing ? <ArrowDownCircle size={18} /> : <ArrowUpCircle size={18} />}{bal ? "BALANCE" : ing ? "+ INGRESO" : "− GASTO"}
               </button>
             );
           })}
-        </div>
+      </div>
 
+      {tipo === "balance" ? <PanelBalance /> : (<>
+      <form onSubmit={enviar} className="card space-y-4 !p-4">
         {esIngreso && (
           <div className="grid grid-cols-2 gap-2">
             <Opcion activa={!sinSaber} onClick={() => { setSinSaber(false); setError(""); }} color="emerald" bloque>Sé de quién es</Opcion>
@@ -344,6 +347,62 @@ function Registro() {
           </ul>
         )}
       </section>
+      </>)}
+    </div>
+  );
+}
+
+const fechaCorta = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
+
+function PanelBalance() {
+  const [b, setB] = useState(null);
+  const [error, setError] = useState("");
+  const [cargando, setCargando] = useState(false);
+  const [ver, setVer] = useState("ingresos");
+  const cargar = (forzar) => {
+    setCargando(true); setError("");
+    api(`/caja/balance${forzar ? "?forzar=1" : ""}`).then(setB).catch((e) => setError(e.message)).finally(() => setCargando(false));
+  };
+  useEffect(() => { cargar(false); }, []);
+  const lista = b ? (ver === "ingresos" ? b.ultimosIngresos : b.ultimosGastos) || [] : [];
+  return (
+    <div className="space-y-4">
+      <section className="rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 p-5 text-white shadow-lg shadow-amber-500/25">
+        <div className="flex items-center"><span className="flex-1 text-xs font-semibold uppercase tracking-wider text-amber-50">Dinero que debería haber ahora</span>
+          <button onClick={() => cargar(true)} disabled={cargando} className="grid h-9 w-9 place-items-center rounded-xl bg-white/20 transition hover:bg-white/30" title="Actualizar" aria-label="Actualizar">
+            <RefreshCw size={16} className={cargando ? "animate-spin" : ""} /></button></div>
+        <b className="num mt-1 block text-4xl">{b ? soles(b.resultado) : cargando ? "…" : "—"}</b>
+        <span className="text-xs text-amber-50">Ingresos menos egresos del año, según el BALANCE GENERAL de tu Sheets{b?.leido ? ` · leído ${b.leido}` : ""}</span>
+        {b && (
+          <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+            <div className="rounded-xl bg-white/15 p-3"><span className="block text-[11px] text-amber-50">Ingresos totales</span><b className="num">{soles(b.ingresos)}</b></div>
+            <div className="rounded-xl bg-white/15 p-3"><span className="block text-[11px] text-amber-50">Egresos totales</span><b className="num">{soles(b.egresos)}</b></div>
+          </div>
+        )}
+      </section>
+      {error && <p className="rounded-xl bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400">{error}</p>}
+      {b && (
+        <section className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Opcion activa={ver === "ingresos"} onClick={() => setVer("ingresos")} color="emerald" bloque>Últimos ingresos</Opcion>
+            <Opcion activa={ver === "gastos"} onClick={() => setVer("gastos")} color="coral" bloque>Últimos egresos</Opcion>
+          </div>
+          {lista.length === 0 ? <p className="card !p-4 text-sm text-slate-500">No hay movimientos.</p> : (
+            <ul className="card divide-y divide-slate-100 !p-0 dark:divide-slate-800">
+              {lista.map((t, i) => (
+                <li key={i} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <b className="block truncate text-sm">{t.concepto || "(sin concepto)"}</b>
+                    <span className="text-xs text-slate-500">{fechaCorta(t.fecha)}{t.grado ? ` · ${t.grado}` : ""}{t.mes ? ` · ${t.mes}` : ""}{t.medio ? ` · ${t.medio}` : ""}</span>
+                  </div>
+                  <b className={`num text-sm ${ver === "ingresos" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{ver === "ingresos" ? "+" : "−"}{soles(t.monto)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="px-1 text-[11px] text-slate-500">Son los últimos 25 movimientos anotados en INGRESOS 2026 REGULAR y GASTOS 2026 (de la app o escritos a mano).</p>
+        </section>
+      )}
     </div>
   );
 }
