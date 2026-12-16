@@ -51,7 +51,8 @@ def limpiar_md(texto: str) -> str:
 class Voces:
     """Cada agente (Vera y Ana) puede tener su propia cuenta de ElevenLabs o compartir la misma clave."""
 
-    def __init__(self, carpeta) -> None:
+    def __init__(self, carpeta, estudio=None) -> None:
+        self.estudio = estudio  # Mi Estudio de Voz (motor propio): alternativa gratis a ElevenLabs
         self.carpeta = Path(carpeta)
         self.archivo = self.carpeta / "elevenlabs.json"
         self.dir = self.carpeta / "audios"
@@ -67,6 +68,8 @@ class Voces:
         d.setdefault("voces", {})
         d.setdefault("audios", [])
         d.setdefault("claves", {})
+        d.setdefault("motor", {})
+        d.setdefault("voz_estudio", {})
         if d.get("api_key"):  # versión anterior: una sola clave para las dos
             for ag in AGENTES_VOZ:
                 d["claves"].setdefault(ag, d["api_key"])
@@ -178,8 +181,43 @@ class Voces:
         fem = [x for x in voces if "female" in x["desc"].lower()] or voces
         return fem[min(1 if agente == "ana" else 0, len(fem) - 1)]
 
+    # ------------------------------------------------------------ motor propio (Mi Estudio de Voz)
+    def motor(self, agente: str, d: dict | None = None) -> str:
+        d = d or self._cargar()
+        m = d["motor"].get(agente)
+        if m in ("elevenlabs", "estudio"):
+            return m
+        return "elevenlabs" if self._clave(agente, d) else "estudio"
+
+    def elegir_motor(self, agente: str, motor: str) -> dict:
+        agente = _agente(agente)
+        if motor not in ("elevenlabs", "estudio"):
+            raise ErrorVoz("El motor debe ser «estudio» (Mi Estudio de Voz, gratis) o «elevenlabs».")
+        if motor == "estudio" and not self.estudio:
+            raise ErrorVoz("Mi Estudio de Voz no está disponible en este servidor.")
+        d = self._cargar()
+        d["motor"][agente] = motor
+        self._guardar(d)
+        return {"agente": agente, "motor": motor}
+
+    def _voz_estudio(self, agente: str, d: dict) -> dict:
+        defecto = "casa_energia" if agente == "ana" else "casa_narrador"
+        try:
+            return self.estudio.buscar_voz(d["voz_estudio"].get(agente) or defecto)
+        except Exception:  # noqa: BLE001 - voz borrada: volver a la de fábrica
+            return self.estudio.buscar_voz(defecto)
+
     def elegir_voz(self, agente: str, voz: str) -> dict:
         agente = _agente(agente)
+        d = self._cargar()
+        if self.motor(agente, d) == "estudio":
+            try:
+                v = self.estudio.buscar_voz(voz)
+            except Exception as e:  # noqa: BLE001
+                raise ErrorVoz(str(e)) from None
+            d["voz_estudio"][agente] = v["id"]
+            self._guardar(d)
+            return {"agente": agente, "voz": v, "motor": "estudio"}
         voces = self._voces_api(self._clave_ok(agente))
         q = str(voz or "").strip().lower()
         v = next((x for x in voces if x["id"].lower() == q or x["nombre"].lower() == q), None) or \
@@ -198,8 +236,10 @@ class Voces:
             raise ErrorVoz("Escribe el texto que quieres convertir en voz.")
         if len(texto) > MAX_TEXTO:
             raise ErrorVoz(f"El texto es muy largo ({len(texto)} letras). El máximo por audio es {MAX_TEXTO}: divídelo en partes.")
-        modelo = modelo if modelo in MODELOS else "eleven_multilingual_v2"
         d = self._cargar()
+        if self.motor(agente, d) == "estudio":
+            return self._generar_estudio(agente, texto, titulo, d)
+        modelo = modelo if modelo in MODELOS else "eleven_multilingual_v2"
         clave = self._clave_ok(agente, d)
         voz = self._voz_de(agente, d, self._voces_api(clave))
         r = self._pedir("POST", f"/v1/text-to-speech/{voz['id']}?output_format=mp3_44100_128", clave,
@@ -212,6 +252,26 @@ class Voces:
         audio = {"id": aid, "agente": agente, "titulo": (str(titulo or "").strip() or texto[:60])[:120], "letras": len(texto),
                  "voz": voz["nombre"], "modelo": modelo, "creado": datetime.now().isoformat(timespec="seconds"),
                  "kb": round(len(r.content) / 1024)}
+        d = self._cargar()
+        d["audios"].append(audio)
+        for viejo in d["audios"][:-MAX_AUDIOS]:
+            (self.dir / f"{viejo['id']}.mp3").unlink(missing_ok=True)
+        d["audios"] = d["audios"][-MAX_AUDIOS:]
+        self._guardar(d)
+        return audio
+
+    def _generar_estudio(self, agente: str, texto: str, titulo: str, d: dict) -> dict:
+        voz = self._voz_estudio(agente, d)
+        try:
+            r = self.estudio.generar(texto, voz["id"], titulo=titulo, origen=AGENTES_VOZ[agente])
+        except Exception as e:  # noqa: BLE001 - ErrorEstudio u otro: se muestra tal cual
+            raise ErrorVoz(str(e)) from None
+        datos = self.estudio.ruta(r["id"]).read_bytes()
+        aid = r["id"]
+        self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / f"{aid}.mp3").write_bytes(datos)
+        audio = {"id": aid, "agente": agente, "titulo": r["titulo"], "letras": r["letras"], "voz": voz["nombre"],
+                 "modelo": "estudio", "creado": r["creado"], "kb": r["kb"], "segundos": r["segundos"], "srt": True}
         d = self._cargar()
         d["audios"].append(audio)
         for viejo in d["audios"][:-MAX_AUDIOS]:
@@ -242,12 +302,16 @@ class Voces:
     def estado(self, con_api: bool = True) -> dict:
         d = self._cargar()
         res = {"desde_variable": bool(os.environ.get("ELEVENLABS_API_KEY", "").strip()), "audios": list(reversed(d["audios"])),
-               "modelos": list(MODELOS.items()), "agentes": {}}
+               "modelos": list(MODELOS.items()), "agentes": {}, "estudio": None}
+        if self.estudio:
+            es = self.estudio.estado()
+            res["estudio"] = {"modelo": es["modelo"], "progreso": es["progreso"], "error": es["error"], "voces": es["voces"]}
         claves = {ag: self._clave(ag, d) for ag in AGENTES_VOZ}
         for ag, clave in claves.items():
             otra = next(o for o in AGENTES_VOZ if o != ag)
             e = {"conectado": bool(clave), "clave_fin": clave[-4:] if clave else "", "misma": bool(clave) and clave == claves[otra],
-                 "voces": [], "voz": None, "uso": None, "error": ""}
+                 "voces": [], "voz": None, "uso": None, "error": "", "motor": self.motor(ag, d) if self.estudio else "elevenlabs",
+                 "voz_estudio": self._voz_estudio(ag, d) if self.estudio else None}
             if clave and con_api:
                 try:
                     e["voces"] = self._voces_api(clave)
@@ -264,6 +328,11 @@ class Voces:
         partes = []
         for ag, x in e["agentes"].items():
             n = AGENTES_VOZ[ag]
+            if x["motor"] == "estudio":
+                partes.append(f"{n}: usa Mi Estudio de Voz (motor propio y gratis, sin créditos). Voz: {x['voz_estudio']['nombre']} "
+                              f"({x['voz_estudio']['desc']}). Voces en español: "
+                              + "; ".join(v["nombre"] for v in e["estudio"]["voces"] if v["idioma"] == "es"))
+                continue
             if not x["conectado"]:
                 partes.append(f"{n}: ElevenLabs no conectado (el usuario lo conecta en Mi Oficina → {n} → «🎙️ Voz»; nunca le pidas la clave por el chat).")
                 continue

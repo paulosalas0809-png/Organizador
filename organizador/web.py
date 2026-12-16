@@ -32,6 +32,7 @@ from .juego import ErrorJuego, Juego
 from .rutina import TIPOS as TIPOS_RUTINA, ErrorRutina, Rutinas, armar as armar_rutina
 from .oficina import ErrorOficina, Oficina, reporte_pendientes
 from .voces import ErrorVoz, Voces
+from .estudio_voz import ErrorEstudio as ErrorEstudioVoz, EstudioVoz
 
 EN_SERVIDOR = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("EN_SERVIDOR"))
 if not EN_SERVIDOR:
@@ -154,7 +155,8 @@ def requiere_login(f):
             if request.path.startswith("/api/"):
                 return jsonify(error="Sesión cerrada, vuelve a entrar."), 401
             return redirect(url_for("ciudad_entrar" if request.path.startswith("/ciudad") else
-                                    "oficina_entrar" if request.path.startswith("/oficina") else "login"))
+                                    "oficina_entrar" if request.path.startswith("/oficina") else
+                                    "voz_entrar" if request.path.startswith("/voz") else "login"))
         try:
             return f(*a, **kw)
         except PermissionError:
@@ -279,6 +281,46 @@ def oficina_salir():
 @app.route("/oficina/manifest.webmanifest")
 def oficina_manifest():
     r = app.send_static_file("oficina/manifest.webmanifest")
+    r.mimetype = "application/manifest+json"
+    return r
+
+
+# ---------------------------------------------------------------- Mi Estudio de Voz (app aparte, misma contraseña)
+
+APP_VOZ = {"titulo": "Mi Estudio de Voz", "lema": "Tu propio estudio de voces, sin depender de nadie", "icono": "voz/icono.svg",
+           "manifest": "/voz/manifest.webmanifest", "color": "#2a1035", "clase": "ev", "css": "voz/voz.css"}
+
+
+@app.route("/voz/entrar", methods=["GET", "POST"])
+def voz_entrar():
+    clave = os.getenv("APP_PASSWORD", "").strip()
+    error = None
+    if not clave:
+        error = "Falta configurar APP_PASSWORD en el servidor."
+    elif request.method == "POST":
+        if hmac.compare_digest(request.form.get("clave", "").strip(), clave):
+            session.permanent = True
+            session["ok"] = True
+            return redirect(url_for("voz"))
+        error = "Contraseña incorrecta."
+    return render_template("entrar.html", error=error, app_info=APP_VOZ)
+
+
+@app.route("/voz")
+@requiere_login
+def voz():
+    return render_template("voz.html")
+
+
+@app.route("/voz/salir")
+def voz_salir():
+    session.clear()
+    return redirect(url_for("voz_entrar"))
+
+
+@app.route("/voz/manifest.webmanifest")
+def voz_manifest():
+    r = app.send_static_file("voz/manifest.webmanifest")
     r.mimetype = "application/manifest+json"
     return r
 
@@ -1193,7 +1235,8 @@ if __name__ == "__main__":
 # ---------------------------------------------------------------- Mi Oficina IA: API
 
 oficina = Oficina(cfg.carpeta_datos)
-voces = Voces(cfg.carpeta_datos)
+estudio_voz = EstudioVoz(cfg.carpeta_datos)
+voces = Voces(cfg.carpeta_datos, estudio_voz)
 _reportes_cache: dict = {"t": None, "datos": None}
 
 
@@ -1395,6 +1438,88 @@ def oficina_audio(aid):
     nombre = re.sub(r"[^A-Za-z0-9 _-]+", "", a.get("titulo", "audio"))[:50].strip() or "audio"
     return send_file(p, mimetype="audio/mpeg", conditional=True, as_attachment=request.args.get("descargar") == "1",
                      download_name=f"{a.get('agente', 'voz')} - {nombre}.mp3")
+
+
+# ---- Mi Estudio de Voz (motor propio)
+def _ev(fn):
+    try:
+        res = fn()
+    except (ErrorEstudioVoz, ErrorVoz) as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(res=res, estado=estudio_voz.estado())
+
+
+@app.get("/api/voz")
+@requiere_login
+def api_ev_estado():
+    if not estudio_voz.modelo_listo():
+        estudio_voz.descargar_modelo()
+    return jsonify(estudio_voz.estado())
+
+
+@app.post("/api/voz/generar")
+@requiere_login
+def api_ev_generar():
+    d = request.json or {}
+    return _ev(lambda: estudio_voz.generar(d.get("texto"), d.get("voz", ""), d.get("velocidad", 1.0), d.get("idioma", ""),
+                                           d.get("titulo", ""), subtitulos=d.get("subtitulos", True) is not False))
+
+
+@app.post("/api/voz/voces")
+@requiere_login
+def api_ev_crear_voz():
+    d = request.json or {}
+    return _ev(lambda: estudio_voz.crear_voz(d.get("nombre"), d.get("a"), d.get("b"), d.get("peso", 50), d.get("idioma", "es"),
+                                             d.get("desc", "")))
+
+
+@app.post("/api/voz/voces/<vid>/borrar")
+@requiere_login
+def api_ev_borrar_voz(vid):
+    return _ev(lambda: estudio_voz.borrar_voz(vid))
+
+
+@app.post("/api/voz/favorita")
+@requiere_login
+def api_ev_favorita():
+    return _ev(lambda: estudio_voz.elegir_favorita((request.json or {}).get("voz", "")))
+
+
+@app.post("/api/voz/audios/<aid>/borrar")
+@requiere_login
+def api_ev_borrar_audio(aid):
+    return _ev(lambda: estudio_voz.borrar_audio(aid))
+
+
+@app.get("/voz/muestra/<vid>.mp3")
+@requiere_login
+def ev_muestra(vid):
+    from flask import send_file
+    try:
+        p = estudio_voz.muestra(vid)
+    except ErrorEstudioVoz as e:
+        return jsonify(error=str(e)), 400
+    return send_file(p, mimetype="audio/mpeg", conditional=True, max_age=86400)
+
+
+@app.get("/voz/audio/<aid>.<ext>")
+@requiere_login
+def ev_audio(aid, ext):
+    from flask import abort, send_file
+    p = estudio_voz.ruta(aid, ext)
+    if not p:
+        abort(404)
+    a = estudio_voz.audio(aid) or {}
+    nombre = re.sub(r"[^A-Za-z0-9 _-]+", "", a.get("titulo", "audio"))[:50].strip() or "audio"
+    return send_file(p, mimetype="audio/mpeg" if ext == "mp3" else "application/x-subrip", conditional=True,
+                     as_attachment=request.args.get("descargar") == "1" or ext == "srt", download_name=f"{nombre}.{ext}")
+
+
+@app.post("/api/oficina/voz/motor")
+@requiere_login
+def api_voz_motor():
+    d = request.json or {}
+    return _voz(lambda: voces.elegir_motor(d.get("agente"), d.get("motor")))
 
 
 @app.get("/api/oficina/conector")

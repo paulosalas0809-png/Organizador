@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mi Estudio de Voz</title>
+  <meta name="description" content="Tu propio estudio de voces, sin depender de nadie">
+  <link rel="manifest" href="/voz/manifest.webmanifest">
+  <link rel="icon" href="{{ url_for('static', filename='voz/icono.svg') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='voz/apple-touch-icon.png') }}">
+  <meta name="theme-color" content="#2a1035">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Estudio Voz">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='voz/voz.css') }}?v=1">
+</head>
+<body class="ev">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-crear" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-voces" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></symbol>
+  <symbol id="i-historial" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></symbol>
+  <symbol id="i-ayuda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-salir" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+</svg>
+
+<header class="ev-top">
+  <div class="ev-marca"><img src="{{ url_for('static', filename='voz/icono.svg') }}" alt="" width="38" height="38">
+    <div><strong>Mi Estudio de Voz</strong><span id="ev-sub">Tu motor de voz propio · gratis</span></div></div>
+  <div class="ev-acciones">
+    <a class="icon-btn" href="/voz/salir" title="Cerrar sesión" aria-label="Cerrar sesión"><svg class="ic"><use href="#i-salir"/></svg></a>
+  </div>
+</header>
+
+<main class="ev-main">
+  <nav class="ev-chips" id="ev-tabs" aria-label="Secciones">
+    <button class="chip on" data-t="crear">Crear audio</button>
+    <button class="chip" data-t="voces">Voces</button>
+    <button class="chip" data-t="historial">Historial</button>
+    <button class="chip" data-t="ayuda">Cómo usarlo</button>
+  </nav>
+  <div id="ev-aviso"></div>
+  <div id="ev-cuerpo"><div class="card"><p class="vacio">Abriendo el estudio…</p></div></div>
+</main>
+
+<nav class="ev-nav" id="ev-nav" aria-label="Secciones">
+  <button data-t="crear"><svg class="ic"><use href="#i-crear"/></svg>Crear</button>
+  <button data-t="voces"><svg class="ic"><use href="#i-voces"/></svg>Voces</button>
+  <button data-t="historial"><svg class="ic"><use href="#i-historial"/></svg>Historial</button>
+  <button data-t="ayuda"><svg class="ic"><use href="#i-ayuda"/></svg>Ayuda</button>
+</nav>
+
+<div class="toast" id="toast"></div>
+<script src="{{ url_for('static', filename='voz/voz.js') }}?v=1"></script>
+</body>
+</html>

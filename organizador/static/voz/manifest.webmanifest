@@ -1,0 +1,16 @@
+{
+  "name": "Mi Estudio de Voz",
+  "short_name": "Estudio Voz",
+  "description": "Tu propio estudio de voces, sin depender de nadie",
+  "start_url": "/voz",
+  "scope": "/voz",
+  "display": "standalone",
+  "background_color": "#2a1035",
+  "theme_color": "#2a1035",
+  "lang": "es",
+  "icons": [
+    { "src": "/static/voz/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/static/voz/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/voz/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

@@ -1287,8 +1287,18 @@ def elegir_voz(a: dict) -> str:
 
 def generar_voz(a: dict) -> str:
     au = _vz(lambda: _w().voces.generar(a.get("agente"), a.get("texto"), a.get("titulo", ""), a.get("modelo", "")))
-    return (f"Audio listo (id={au['id']}): «{au['titulo']}», voz {au['voz']}, {au['letras']} letras. El usuario lo escucha y "
+    extra = ""
+    if au.get("modelo") == "estudio":
+        extra = (f" Hecho con Mi Estudio de Voz (gratis), dura {au.get('segundos', '?')} s y trae subtítulos .srt para CapCut; "
+                 "también está en la app Mi Estudio de Voz → Historial.")
+    return (f"Audio listo (id={au['id']}): «{au['titulo']}», voz {au['voz']}, {au['letras']} letras.{extra} El usuario lo escucha y "
             f"descarga en Mi Oficina → {au['agente'].capitalize()} → pestaña «🎙️ Voz».")
+
+
+def elegir_motor_voz(a: dict) -> str:
+    r = _vz(lambda: _w().voces.elegir_motor(a.get("agente"), a.get("motor")))
+    nombre = "Mi Estudio de Voz (propio y gratis)" if r["motor"] == "estudio" else "ElevenLabs"
+    return f"Listo: {r['agente']} ahora narra con {nombre}."
 
 
 def actualizar_estado_vera(a: dict) -> str:
@@ -1349,9 +1359,11 @@ HERRAMIENTAS.update({
                                                "required": ["titulo"]}},
                                 "nota": _p("string", "Nota corta opcional")}, ["fecha", "estado"], ESCRITURA),
     "ver_estado_vera": (ver_estado_vera, "Lee el estado actual de ANIME ZONE (videos del día, horas, redes) y el historial de lo publicado.", {}, [], SOLO_LECTURA),
-    "ver_voces": (ver_voces, "ElevenLabs: si está conectado, créditos usados, voz de Vera y de Ana, voces disponibles y últimos audios.", {}, [], SOLO_LECTURA),
-    "elegir_voz": (elegir_voz, "Cambia la voz de ElevenLabs que usa Vera o Ana.", {"agente": _p("string", "vera o ana"), "voz": _p("string", "Nombre o id de la voz (de ver_voces)")}, ["agente", "voz"], ESCRITURA),
-    "generar_voz": (generar_voz, "Convierte un texto (por ejemplo la narración de un guion) en audio MP3 con ElevenLabs, con la voz de Vera o de Ana. Gasta créditos de ElevenLabs del usuario: úsala solo si lo pide. Máximo 5000 letras: pasa solo lo que se narra, sin indicaciones de cámara.",
+    "ver_voces": (ver_voces, "Voces de Vera y Ana: con qué motor narra cada una (Mi Estudio de Voz, propio y gratis, o ElevenLabs), su voz, voces disponibles, créditos de ElevenLabs y últimos audios.", {}, [], SOLO_LECTURA),
+    "elegir_motor_voz": (elegir_motor_voz, "Cambia con qué motor narra Vera o Ana: «estudio» = Mi Estudio de Voz (motor propio en el servidor de Paulo, gratis, sin créditos, con subtítulos) o «elevenlabs».",
+                         {"agente": _p("string", "vera o ana"), "motor": {"type": "string", "enum": ["estudio", "elevenlabs"]}}, ["agente", "motor"], ESCRITURA),
+    "elegir_voz": (elegir_voz, "Cambia la voz que usa Vera o Ana en su motor actual (Mi Estudio de Voz o ElevenLabs).", {"agente": _p("string", "vera o ana"), "voz": _p("string", "Nombre o id de la voz (de ver_voces)")}, ["agente", "voz"], ESCRITURA),
+    "generar_voz": (generar_voz, "Convierte un texto (por ejemplo la narración de un guion) en audio MP3 con la voz de Vera o de Ana, usando su motor: Mi Estudio de Voz (gratis, con subtítulos) o ElevenLabs (gasta créditos del usuario). Úsala solo si lo pide. En Mi Estudio de Voz, [pausa] mete un silencio. Máximo 5000 letras: pasa solo lo que se narra, sin indicaciones de cámara.",
                     {"agente": _p("string", "vera o ana"), "texto": _p("string", "Texto a narrar"), "titulo": _p("string", "Nombre del audio"),
                      "modelo": _p("string", "eleven_multilingual_v2 (mejor calidad, por defecto) o eleven_flash_v2_5 (rápido, gasta la mitad)")}, ["agente", "texto"], ESCRITURA),
     "oficina_ayuda": (oficina_ayuda, "Lista todas las acciones de Mi Oficina (incluidas las nuevas).", {}, [], SOLO_LECTURA),
@@ -1360,7 +1372,7 @@ HERRAMIENTAS.update({
 })
 OFICINA_NOMBRES = {"ver_oficina", "ver_agente", "crear_tarea_agente", "empezar_tarea", "entregar_trabajo", "mover_tarea_oficina",
                    "editar_tarea_oficina", "borrar_tarea_oficina", "revisar_entrega", "responder_como_agente", "pausar_agente",
-                   "reporte_pendientes", "reporte_finanzas", "reporte_colegio", "ver_voces", "elegir_voz", "generar_voz", "actualizar_estado_vera", "ver_estado_vera", "oficina_ayuda", "oficina_accion"}
+                   "reporte_pendientes", "reporte_finanzas", "reporte_colegio", "ver_voces", "elegir_motor_voz", "elegir_voz", "generar_voz", "actualizar_estado_vera", "ver_estado_vera", "oficina_ayuda", "oficina_accion"}
 INSTRUCCIONES_OFICINA = (
     "Mi Oficina IA es el equipo de 8 agentes del usuario (Perú, zona America/Lima, moneda soles). Tú eres el cerebro de todos: "
     "cuando el usuario pida que la oficina o un agente trabaje, llama a ver_oficina, elige las tareas «Por hacer» (o las que pida), "
@@ -1372,7 +1384,7 @@ INSTRUCCIONES_OFICINA = (
     "léela con el conector de Google Sheets, spreadsheetId 1UsfeKZRGxz-nIKLwVwmhloaO9D4ZXXZ1RP6k3JIFOUM; solo lectura, nunca escribas en ella) "
     "Marketing y monetización con IA: Nico (nichos), Sofía (servicios freelance), Diego (productos digitales); "
     "Contenido automatizado: Vera (ANIME ZONE, Black Clover) y Ana (videos cortos y virales sobre IA para TikTok, Instagram Reels y YouTube Shorts); "
-    "las dos pueden narrar sus guiones con ElevenLabs (ver_voces, elegir_voz, generar_voz; gasta créditos del usuario, úsalo solo si lo pide; nunca pidas su clave por el chat). Secciones de la oficina: Finanzas (Luis, Lucía y Tomás), Marketing y Contenido automatizado. Si ves ✉ mensajes del usuario, contéstalos con "
+    "las dos pueden narrar sus guiones (ver_voces, elegir_motor_voz, elegir_voz, generar_voz) con Mi Estudio de Voz (motor propio de Paulo, gratis, con subtítulos) o con ElevenLabs (gasta créditos; nunca pidas su clave por el chat); úsalo solo si lo pide. Secciones de la oficina: Finanzas (Luis, Lucía y Tomás), Marketing y Contenido automatizado. Si ves ✉ mensajes del usuario, contéstalos con "
     "responder_como_agente. Cuando termines, resume en el chat qué entregó cada agente y recuérdale revisarlo en la app. "
     "Si no ves una herramienta, usa oficina_ayuda y oficina_accion. Responde en español."
 )

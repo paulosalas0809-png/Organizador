@@ -634,14 +634,19 @@ function formClave(a, otra, st) {
     </form>`;
 }
 function vistaVoz(a) {
-  if (!voz) { cargarVoz(); return `<p class="vacio">Cargando ElevenLabs…</p>`; }
+  if (!voz) { cargarVoz(); return `<p class="vacio">Cargando voces…</p>`; }
   const st = (voz.agentes || {})[a.id] || { conectado: false }, otra = CON_VOZ.find((x) => x !== a.id), nOtra = agente(otra).nombre;
+  const motor = voz.estudio ? (st.motor || "estudio") : "elevenlabs";
+  const selMotor = voz.estudio ? `<div class="of-motor" role="group" aria-label="Motor de voz">
+      <button class="${motor === "estudio" ? "on" : ""}" data-acc="voz-motor" data-id="${a.id}" data-m="estudio">🎚️ Mi Estudio de Voz <small>propio · gratis</small></button>
+      <button class="${motor === "elevenlabs" ? "on" : ""}" data-acc="voz-motor" data-id="${a.id}" data-m="elevenlabs">ElevenLabs <small>usa créditos</small></button></div>` : "";
+  if (motor === "estudio") return selMotor + vistaVozEstudio(a, st);
   const pasos = `<ol class="of-pasos">
         <li>Entra a <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io → Settings → API Keys</a> con la cuenta que quieres para ${esc(a.nombre)}.</li>
         <li>Toca <b>«Create API Key»</b>, ponle de nombre <b>Mi Oficina</b> y dale acceso a <b>Text to Speech</b> y <b>Voices</b>.</li>
         <li>Copia la clave <b>en ese momento</b> (empieza con <b>sk_</b>; no es el «ID») y pégala aquí abajo.</li>
       </ol>`;
-  if (!st.conectado) return `<div class="of-voz">
+  if (!st.conectado) return selMotor + `<div class="of-voz">
       <p class="of-mision">Conecta <b>ElevenLabs</b> para que ${esc(a.nombre)} convierta sus guiones en voz. Puedes usar <b>una cuenta para cada una</b> (por ejemplo la cuenta de cada marca) o la misma para las dos.</p>
       ${pasos}${formClave(a, otra, st)}
       <p class="of-nota">🔒 La clave se guarda solo en tu servidor y nunca se vuelve a mostrar. No la mandes por ningún chat.</p>
@@ -652,7 +657,7 @@ function vistaVoz(a) {
   const modelos = (voz.modelos || []).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join("");
   const txt = vozTexto[a.id] || "";
   const audios = (voz.audios || []).filter((x) => x.agente === a.id);
-  return `<div class="of-voz">
+  return selMotor + `<div class="of-voz">
     ${st.error ? `<p class="of-alerta">${esc(st.error)}</p>` : ""}
     <p class="of-mini-t">ElevenLabs de ${esc(a.nombre)} conectado ✓ · clave …${esc(st.clave_fin)}${u && u.plan ? ` · plan ${esc(u.plan)}` : ""}${st.misma ? ` · misma cuenta que ${esc(nOtra)}` : ` · cuenta propia`}</p>${uso}
     ${vozCambiar[a.id] ? pasos + formClave(a, otra, st) : ""}
@@ -675,6 +680,37 @@ function vistaVoz(a) {
     <p class="of-nota">Plan gratis de ElevenLabs: unos 10 000 créditos al mes por cuenta y <b>sin permiso para uso comercial</b>; para monetizar videos con estas voces necesitas un plan de pago.
       ${voz.desde_variable ? "" : `<button class="btn chico sec" data-acc="voz-cambiar" data-id="${a.id}">Cambiar cuenta de ${esc(a.nombre)}</button>
       <button class="btn chico sec" data-acc="voz-salir" data-id="${a.id}">Desconectar a ${esc(a.nombre)}</button>`}</p>
+  </div>`;
+}
+
+function vistaVozEstudio(a, st) {
+  const es = voz.estudio, mia = st.voz_estudio || {};
+  const grupos = [["casa", "Voces de la casa (español)"], ["mia", "Mis voces"], ["base", "Voces base"]];
+  const opciones = grupos.map(([t, n]) => {
+    const vs = (es.voces || []).filter((v) => v.tipo === t);
+    return vs.length ? `<optgroup label="${n}">${vs.map((v) => `<option value="${esc(v.id)}"${mia.id === v.id ? " selected" : ""}>${esc(v.nombre)} · ${esc(v.desc)}</option>`).join("")}</optgroup>` : "";
+  }).join("");
+  const txt = vozTexto[a.id] || "";
+  const audios = (voz.audios || []).filter((x) => x.agente === a.id);
+  const prep = es.modelo !== "listo" ? `<p class="of-alerta">${es.modelo === "error" ? esc(es.error) : `Preparando el motor por primera vez (${es.progreso || 0}%). Tarda 1 o 2 minutos; puedes escribir mientras.`}</p>` : "";
+  return `<div class="of-voz">
+    <p class="of-mini-t">${esc(a.nombre)} narra con tu motor propio ✓ · sin créditos · con subtítulos · <a href="/voz" target="_blank" rel="noopener">abrir Mi Estudio de Voz ↗</a></p>${prep}
+    <div class="of-form of-form-g"><label class="of-mini-t" style="margin:0">Voz de ${esc(a.nombre)}</label>
+      <select data-voz-sel="${a.id}" aria-label="Voz">${opciones}</select>
+      ${mia.id ? `<audio class="of-muestra" controls preload="none" src="/voz/muestra/${esc(mia.id)}.mp3"></audio>` : "<span></span>"}</div>
+    <form class="of-form" data-form="voz-gen" data-ag="${a.id}">
+      <input name="titulo" maxlength="120" placeholder="Nombre del audio (ej. Guion video 1)" aria-label="Nombre del audio">
+      <textarea name="texto" rows="7" maxlength="5000" required placeholder="Pega aquí lo que ${esc(a.nombre)} debe narrar. Escribe [pausa] para un silencio." aria-label="Texto">${esc(txt)}</textarea>
+      <div class="of-voz-pie"><small class="of-cuenta">${txt.length} / 5000 letras · gratis</small>
+        <button class="btn" type="submit">🎙️ Generar audio</button></div>
+    </form>
+    <p class="of-mini-t">Audios de ${esc(a.nombre)}</p>
+    ${audios.length ? `<ul class="of-audios">${audios.map((x) => `<li><div><b>${esc(x.titulo)}</b><small>${esc(fecha(x.creado))} · voz ${esc(x.voz)}${x.segundos ? ` · ${x.segundos} s` : ` · ${x.letras} letras`}${x.modelo === "estudio" ? " · Mi Estudio" : " · ElevenLabs"}</small></div>
+        <audio controls preload="none" src="/oficina/audio/${x.id}.mp3"></audio>
+        <div class="of-audio-acc"><a class="btn chico sec" href="/oficina/audio/${x.id}.mp3?descargar=1">⬇ MP3</a>
+        ${x.srt ? `<a class="btn chico sec" href="/voz/audio/${x.id}.srt">⬇ Subtítulos</a>` : ""}
+        <button class="btn chico sec of-borrar" data-acc="voz-borrar" data-id="${x.id}">Borrar</button></div></li>`).join("")}</ul>`
+      : `<p class="vacio">Aún no hay audios. Escribe un texto arriba o abre una entrega y toca «🎙️ Pasar a voz».</p>`}
   </div>`;
 }
 
@@ -777,6 +813,7 @@ $("#of-cuerpo").addEventListener("click", async (e) => {
   }
   if (acc === "voz-borrar") { if (confirm("¿Borrar este audio?")) await accionVoz(`/api/oficina/voz/audios/${id}`, {}, "Audio borrado"); return; }
   if (acc === "voz-salir") { if (confirm(`¿Desconectar ElevenLabs de ${agente(id).nombre}? Sus audios se quedan.`)) await accionVoz("/api/oficina/voz/desconectar", { agente: id }, "ElevenLabs desconectado"); return; }
+  if (acc === "voz-motor") { await accionVoz("/api/oficina/voz/motor", { agente: id, motor: b.dataset.m }, b.dataset.m === "estudio" ? "Ahora usa Mi Estudio de Voz" : "Ahora usa ElevenLabs"); return; }
   if (acc === "voz-cambiar") { vozCambiar[id] = true; pintar(); return; }
   if (acc === "voz-no-cambiar") { vozCambiar[id] = false; pintar(); return; }
   if (acc === "copiar-url") { try { await navigator.clipboard.writeText(conector); toast("Enlace copiado"); } catch (err) { toast("No se pudo copiar"); } }
@@ -788,7 +825,7 @@ $("#of-cuerpo").addEventListener("change", async (e) => {
 });
 $("#of-cuerpo").addEventListener("input", (e) => {
   const f = e.target.closest("form[data-form=voz-gen]");
-  if (f && e.target.name === "texto") { vozTexto[f.dataset.ag] = e.target.value; const c = f.querySelector(".of-cuenta"); if (c) c.textContent = `${e.target.value.length} / 5000 letras · cada letra gasta 1 crédito`; }
+  if (f && e.target.name === "texto") { vozTexto[f.dataset.ag] = e.target.value; const c = f.querySelector(".of-cuenta"); if (c) c.textContent = c.textContent.replace(/^\d+/, e.target.value.length); }
 });
 
 $("#of-cuerpo").addEventListener("keydown", (e) => {
