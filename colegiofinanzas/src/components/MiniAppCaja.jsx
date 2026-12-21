@@ -104,6 +104,7 @@ function Registro() {
   const [docentes, setDocentes] = useState(null);
   const [modoGasto, setModoGasto] = useState("general");
   const [sinSaber, setSinSaber] = useState(false);
+  const [matricula, setMatricula] = useState("");   // "" | "renueva" | "nuevo" → pago de matrícula 2027
   const [refrescar, setRefrescar] = useState(0);
   const [buscar, setBuscar] = useState("");
   const [error, setError] = useState("");
@@ -112,7 +113,8 @@ function Registro() {
   const monto = parseFloat(String(f.monto).replace(",", ".")) || 0;
   const pasaTope = u.tope > 0 && monto > u.tope;
   const esIngreso = tipo === "ingreso";
-  const desconocido = esIngreso && sinSaber;
+  const esMatricula = esIngreso && Boolean(matricula);
+  const desconocido = esIngreso && sinSaber && !esMatricula;
   const esDocente = !esIngreso && modoGasto === "docente";
 
   useEffect(() => {
@@ -147,14 +149,22 @@ function Registro() {
   };
 
   const resumen = monto > 0 && (desconocido ? `Pago por identificar · ${soles(monto)} por ${f.metodoPago}${f.nota.trim() ? ` · ${f.nota.trim()}` : ""}`
+    : esMatricula ? f.grado && f.alumno.trim() ? `${f.alumno.trim()} (${f.grado.trim()}) · Matrícula 2027, ${matricula === "nuevo" ? "alumno nuevo" : "renueva"} · ${soles(monto)} por ${f.metodoPago}` : ""
     : esIngreso
     ? f.alumno && f.meses.length ? `${f.alumno} (${f.grado.trim()}) · ${f.meses.join(", ")} · ${soles(monto)} por ${f.metodoPago}` : ""
     : esDocente ? f.docente && f.meses.length ? `Pago a ${f.docente} · trabajó ${f.meses[0]} · ${soles(monto)} (va a GASTOS 2026 y a EGRESOS FIJOS)` : ""
     : f.concepto.trim() ? `${f.concepto.trim()} · ${soles(monto)}` : "");
 
+  // Al pasar de renovación a alumno nuevo (o salir de matrícula) se limpia el alumno, no el grado
+  const elegirMatricula = (m) => { if (m !== matricula) { setMatricula(m); setF({ ...f, alumno: "", meses: [], monto: f.alumno ? "" : f.monto }); setBuscar(""); setError(""); } };
+  const salirMatricula = () => { if (matricula) elegirMatricula(""); };
+
   const enviar = async (e) => {
     e.preventDefault();
-    if (esIngreso && !desconocido && grados?.length) {
+    if (esMatricula) {
+      if (!f.grado) return setError("Elige el grado.");
+      if (f.alumno.trim().length < 3) return setError(matricula === "nuevo" ? "Escribe el nombre del alumno nuevo." : "Elige al alumno.");
+    } else if (esIngreso && !desconocido && grados?.length) {
       if (!f.grado) return setError("Elige el grado.");
       if (!f.alumno) return setError("Elige al alumno.");
       if (!f.meses.length) return setError("Elige el mes que pagó.");
@@ -168,6 +178,8 @@ function Registro() {
     try {
       const cuerpo = desconocido
         ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, porIdentificar: true, nota: f.nota, fecha: fechaMov || hoyISO() }
+        : esMatricula
+        ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, grado: f.grado, alumno: f.alumno.trim(), matricula, fecha: fechaMov || hoyISO() }
         : esIngreso
         ? { tipo, monto, metodoPago: f.metodoPago, nOperacion: f.nOperacion, grado: f.grado, alumno: f.alumno, meses: f.meses, concepto: f.concepto, fecha: fechaMov || hoyISO() }
         : esDocente ? { tipo, monto, metodoPago: "Efectivo", docente: f.docente, meses: f.meses, nOperacion: f.nOperacion, fecha: fechaMov || hoyISO() }
@@ -215,8 +227,9 @@ function Registro() {
       <form onSubmit={enviar} className="card space-y-5 !p-4">
         {esIngreso && (
           <div className="grid grid-cols-2 gap-2">
-            <Opcion activa={!sinSaber} onClick={() => { setSinSaber(false); setError(""); }} color="emerald" bloque>Sé de quién es</Opcion>
-            <Opcion activa={sinSaber} onClick={() => { setSinSaber(true); setError(""); }} color="indigo" bloque>No sé de quién es</Opcion>
+            <Opcion activa={!sinSaber && !matricula} onClick={() => { setSinSaber(false); salirMatricula(); setError(""); }} color="emerald" bloque>Sé de quién es</Opcion>
+            <Opcion activa={sinSaber && !matricula} onClick={() => { setSinSaber(true); salirMatricula(); setError(""); }} color="indigo" bloque>No sé de quién es</Opcion>
+            <div className="col-span-2"><Opcion activa={esMatricula} onClick={() => { if (!matricula) elegirMatricula("renueva"); }} color="emerald" bloque>Pago de matrícula 2027</Opcion></div>
           </div>
         )}
         {desconocido ? (
@@ -231,16 +244,27 @@ function Registro() {
             ) : (
               <>
                 <label className="block"><Paso n="1">Grado</Paso>
-                  <select className="field" value={f.grado} onChange={(e) => { setF({ ...f, grado: e.target.value, alumno: "", meses: [], monto: "" }); setBuscar(""); }}>
+                  <select className="field" value={f.grado} onChange={(e) => { setF({ ...f, grado: e.target.value, alumno: matricula === "nuevo" ? f.alumno : "", meses: [], monto: matricula === "nuevo" ? f.monto : "" }); setBuscar(""); }}>
                     <option value="">Elige el grado…</option>
                     {grados.map((g) => <option key={g.hoja} value={g.hoja}>{g.hoja.trim()} ({g.alumnos.length})</option>)}
                   </select></label>
+                {grado && esMatricula && (
+                  <div>
+                    <Paso n="2">¿Renueva o es nuevo?</Paso>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Opcion activa={matricula === "renueva"} onClick={() => elegirMatricula("renueva")} color="emerald" bloque>Renueva matrícula</Opcion>
+                      <Opcion activa={matricula === "nuevo"} onClick={() => elegirMatricula("nuevo")} color="emerald" bloque>Alumno nuevo</Opcion>
+                    </div>
+                  </div>
+                )}
                 {grado && (
                   <div>
-                    <Paso n="2">Alumno</Paso>
-                    {f.alumno ? (
+                    <Paso n={esMatricula ? "3" : "2"}>{matricula === "nuevo" ? "Nombre del alumno nuevo" : "Alumno"}</Paso>
+                    {matricula === "nuevo" ? (
+                      <input className="field" maxLength={80} value={f.alumno} onChange={(e) => setF({ ...f, alumno: e.target.value })} placeholder="Apellidos y nombres…" aria-label="Nombre del alumno nuevo" />
+                    ) : f.alumno ? (
                       <button type="button" onClick={() => setF({ ...f, alumno: "", meses: [], monto: "" })} className="flex w-full items-center justify-between gap-3 rounded-xl bg-emerald-50 px-3.5 py-3 text-left text-base ring-1 ring-emerald-600 font-semibold text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
-                        <span>{f.alumno}{alumno?.pension ? <span className="block text-xs font-normal text-emerald-700 dark:text-emerald-300">pensión {soles(alumno.pension)}</span> : null}</span><span className="text-xs font-semibold underline underline-offset-2">Cambiar</span>
+                        <span>{f.alumno}{alumno?.pension && !esMatricula ? <span className="block text-xs font-normal text-emerald-700 dark:text-emerald-300">pensión {soles(alumno.pension)}</span> : null}</span><span className="text-xs font-semibold underline underline-offset-2">Cambiar</span>
                       </button>
                     ) : (
                       <>
@@ -256,7 +280,7 @@ function Registro() {
                     )}
                   </div>
                 )}
-                {f.alumno && (
+                {f.alumno && !esMatricula && (
                   <div>
                     <Paso n="3">Mes que paga <span className="font-normal text-slate-500 dark:text-slate-400">· puedes elegir varios</span></Paso>
                     <div className="grid grid-cols-4 gap-2">
@@ -305,7 +329,7 @@ function Registro() {
         )}
 
         <label className="block text-center">
-          <Paso n={desconocido ? "2" : esIngreso ? "4" : esDocente ? "3" : "2"} centro>{esIngreso ? "Monto pagado" : esDocente ? "Monto pagado" : "Monto"}</Paso>
+          <Paso n={desconocido ? "2" : esIngreso ? "4" : esDocente ? "3" : "2"} centro>{esMatricula ? "Monto de la matrícula" : esIngreso ? "Monto pagado" : esDocente ? "Monto pagado" : "Monto"}</Paso>
           <div className={`flex items-center justify-center gap-2 rounded-2xl px-4 py-4 ring-1 transition focus-within:ring-2 ${pasaTope ? "bg-coral-50 ring-coral-500 dark:bg-coral-500/10" : esIngreso ? "bg-emerald-50 ring-emerald-600/25 focus-within:ring-emerald-600 dark:bg-emerald-500/10 dark:ring-emerald-400/30" : "bg-coral-50 ring-coral-500/25 focus-within:ring-coral-500 dark:bg-coral-500/10 dark:ring-coral-400/30"}`}>
             <span className="text-2xl font-semibold text-slate-500 dark:text-slate-400">S/</span>
             <input inputMode="decimal" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="0.00"

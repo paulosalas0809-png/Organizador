@@ -48,6 +48,9 @@ COLUMNAS = ["id", "fecha", "hora", "semana", "mes", "tipo", "categoria", "concep
 MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"]
 # Lo que se puede pagar de cada alumno: la matrícula y las pensiones de marzo a diciembre
 MESES_PAGO = ["Matrícula"] + MESES[2:]
+# Matrícula del año siguiente: se anota en INGRESOS y el cuadro «MATRÍCULA 2027» de cada grado se llena solo con fórmula
+MATRICULA_NUEVA = "Matrícula 2027"
+TIPOS_MATRICULA = {"renueva": "RENUEVA", "nuevo": "NUEVO"}
 MESES_PLANILLA = MESES[2:]               # meses de la planilla de docentes
 SCRIPT_DOCENTES = 3                      # versión del script que ya sabe anotar en la planilla
 
@@ -292,6 +295,15 @@ def _hay_destino(datos: dict) -> bool:
 _escribiendo = threading.Lock()          # un registro a la vez: evita que dos caigan en la misma fila
 
 
+def _para_hoja(tx: dict) -> dict:
+    """Ajusta el registro a lo que entienden los scripts ya instalados."""
+    if tx.get("matricula"):
+        # Solo va la fila de INGRESOS (alumno, grado y «MATRÍCULA 2027 - NUEVO»); el cuadro del grado la toma con su fórmula.
+        # Se manda sin «alumno» para que el script no busque una casilla de mes en la tabla del 2026.
+        return {**tx, "concepto": tx["alumno"], "alumno": "", "meses": [f"{MATRICULA_NUEVA} - {TIPOS_MATRICULA[tx['matricula']]}"]}
+    return _como_gasto(tx)
+
+
 def _como_gasto(tx: dict) -> dict:
     """Un pago a docente se escribe como cualquier gasto (concepto + monto) en GASTOS 2026: la hoja lo lleva sola
     a EGRESOS FIJOS. Así también sirven los scripts ya instalados, que no conocen este cambio."""
@@ -309,7 +321,7 @@ def _enviar_registro(datos: dict, tx: dict, accion: str) -> tuple[bool, str, lis
             return False, "La conexión con Google venció: vuelve a pulsar «Conectar con Google».", None
         try:
             with _escribiendo:
-                mensaje, cambios = colegio_sheets.escribir(creds, libro, _como_gasto(tx), accion)
+                mensaje, cambios = colegio_sheets.escribir(creds, libro, _para_hoja(tx), accion)
             return True, mensaje, cambios
         except colegio_sheets.ErrorHoja as e:
             return False, str(e), None
@@ -318,7 +330,7 @@ def _enviar_registro(datos: dict, tx: dict, accion: str) -> tuple[bool, str, lis
     url = datos["config"].get("webhook", "")
     if not url:
         return False, "Sin conexión con la hoja.", None
-    ok, mensaje = _enviar(url, _fila(_como_gasto(tx), accion))
+    ok, mensaje = _enviar(url, _fila(_para_hoja(tx), accion))
     return ok, mensaje, None
 
 
@@ -434,7 +446,7 @@ def _validar(d: dict, base: dict | None = None) -> tuple[dict | None, str | None
         return None, "Escribe un monto mayor que cero."
     concepto = " ".join(str(valor("concepto")).split())[:120]
     campos = {"tipo": tipo, "metodoPago": metodo, "monto": monto, "concepto": concepto,
-              "nOperacion": str(valor("nOperacion")).strip()[:40], "alumno": "", "grado": "", "meses": [], "docente": ""}
+              "nOperacion": str(valor("nOperacion")).strip()[:40], "alumno": "", "grado": "", "meses": [], "docente": "", "matricula": ""}
     if tipo == "ingreso":
         alumno = " ".join(str(valor("alumno")).split())[:80]
         grado = str(valor("grado"))[:40]
@@ -449,6 +461,17 @@ def _validar(d: dict, base: dict | None = None) -> tuple[dict | None, str | None
             campos["categoria"] = (categoria if categoria in CATEGORIAS["ingreso"] else "Pensiones")[:60]
             return campos, None
         campos["porIdentificar"] = False
+        matricula = str(valor("matricula") or "")
+        if matricula:
+            if matricula not in TIPOS_MATRICULA:
+                return None, "Elige si renueva o es alumno nuevo."
+            if not grado:
+                return None, "Elige el grado."
+            if len(alumno) < 3:
+                return None, "Escribe el nombre del alumno nuevo." if matricula == "nuevo" else "Elige al alumno."
+            campos.update(alumno=alumno, grado=grado, meses=[MATRICULA_NUEVA], matricula=matricula, categoria="Matrículas",
+                          concepto=f"{alumno} · {grado.strip()} · {MATRICULA_NUEVA} ({matricula})"[:120])
+            return campos, None
         if alumno or grado or meses:
             if not grado:
                 return None, "Elige el grado."

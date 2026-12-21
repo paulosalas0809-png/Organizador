@@ -300,6 +300,8 @@ def leer_alumnos(contenido: bytes) -> list[dict]:
         col_pago = next((i for i, t in enumerate(titulos) if t.startswith("pago")), None)
         alumnos, vistos = [], set()
         for f in filas[cabecera + 1:]:
+            if any("matricula 2027" in _plano(v) for v in (f or ()) if isinstance(v, str)):
+                break                                 # debajo empieza el cuadro de matrículas del año siguiente
             nombre = _texto(f[col_nombre]) if f and col_nombre < len(f) else ""
             if not re.search(r"[a-zA-Z]{2,}", nombre) or len(nombre) < 4 or "total" in _plano(nombre):
                 continue
