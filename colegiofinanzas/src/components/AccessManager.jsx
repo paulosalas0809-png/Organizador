@@ -33,13 +33,13 @@ export default function AccessManager() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="mr-auto"><h1 className="text-2xl font-bold tracking-tight">Accesos a la Mini-App</h1>
-          <p className="text-sm text-slate-500">{datos.usuarios.filter((u) => u.activo).length} de {datos.usuarios.length} personas con acceso activo. Los cambios se aplican al instante.</p></div>
+        <div className="mr-auto"><h1 className="text-3xl font-bold tracking-tight">Accesos a la Mini-App</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{datos.usuarios.filter((u) => u.activo).length} de {datos.usuarios.length} personas con acceso activo. Los cambios se aplican al instante.</p></div>
         <button onClick={copiar} className="btn-sec"><Copy size={16} />Copiar link de Mini-App (?view=caja)</button>
         <button onClick={() => setForm({ ...NUEVO })} className="btn"><Plus size={16} />Autorizar nueva persona</button>
       </div>
 
-      {datos.usuarios.length === 0 && <p className="card text-sm text-slate-500">Todavía no autorizas a nadie. Usa «Autorizar nueva persona».</p>}
+      {datos.usuarios.length === 0 && <p className="card text-sm text-slate-500 dark:text-slate-400">Todavía no autorizas a nadie. Usa «Autorizar nueva persona».</p>}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {datos.usuarios.map((u) => {
           const s = stats[u.id] || { n: 0, monto: 0 };
@@ -47,7 +47,7 @@ export default function AccessManager() {
             <article key={u.id} className={`card space-y-3 ${u.activo ? "" : "opacity-70"}`}>
               <div className="flex items-start gap-3">
                 <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"><UserRound size={19} /></span>
-                <div className="min-w-0 flex-1 leading-tight"><b className="block truncate">{u.cargo ? `${u.cargo} - ${u.nombre}` : u.nombre}</b>
+                <div className="min-w-0 flex-1 leading-tight"><b className="block truncate text-lg tracking-tight">{u.cargo ? `${u.cargo} - ${u.nombre}` : u.nombre}</b>
                   <span className={`text-xs font-semibold ${u.activo ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{u.activo ? "Acceso activo" : "Acceso bloqueado"}</span></div>
                 <button role="switch" aria-checked={u.activo} aria-label={`Acceso de ${u.nombre}`} onClick={() => editarUsuario(u.id, { activo: !u.activo }, u.activo ? `${u.nombre} quedó bloqueado` : `${u.nombre} tiene acceso otra vez`).catch(() => {})}
                   className={`relative h-6 w-11 flex-none rounded-full transition ${u.activo ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"}`}>
@@ -56,7 +56,7 @@ export default function AccessManager() {
               <dl className="grid grid-cols-3 gap-2 text-xs">
                 <Dato t="PIN" v={<span className="num tracking-widest">{u.pin}</span>} /><Dato t="Permiso" v={`${PERMISOS[u.permiso]}${u.verBalance ? " + Balance" : ""}`} /><Dato t="Tope por registro" v={u.tope > 0 ? soles(u.tope, 0) : "Sin tope"} />
               </dl>
-              <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300"><b className="num">{s.n}</b> registros · <b className="num">{soles(s.monto)}</b> procesados</p>
+              <p className="border-t border-slate-200 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300"><b className="num">{s.n}</b> registros · <b className="num">{soles(s.monto)}</b> procesados</p>
               <div className="flex gap-2">
                 <button onClick={() => whatsapp(u)} className="btn-sec flex-1 !py-2 text-xs"><MessageCircle size={15} />Enviar por WhatsApp</button>
                 <button onClick={() => setForm({ ...u })} className="btn-sec !px-3 !py-2" title="Editar"><Pencil size={15} /></button>
@@ -68,9 +68,9 @@ export default function AccessManager() {
       </div>
 
       {form && (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-slate-950/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setForm(null)}>
+        <div className="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-slate-950/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setForm(null)}>
           <form onSubmit={guardar} className="card w-full max-w-md space-y-3">
-            <div className="flex items-center"><h2 className="flex-1 text-base font-bold">{form.id ? "Editar acceso" : "Autorizar nueva persona"}</h2><button type="button" onClick={() => setForm(null)} className="text-slate-500"><X size={18} /></button></div>
+            <div className="flex items-center"><h2 className="flex-1 text-xl font-bold tracking-tight">{form.id ? "Editar acceso" : "Autorizar nueva persona"}</h2><button type="button" onClick={() => setForm(null)} className="text-slate-500 dark:text-slate-400"><X size={18} /></button></div>
             <div className="grid grid-cols-2 gap-3">
               <label><span className="label">Nombre</span><input className="field" required maxLength={40} value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ana" autoFocus /></label>
               <label><span className="label">Cargo</span><input className="field" maxLength={40} value={form.cargo} onChange={(e) => setForm({ ...form, cargo: e.target.value })} placeholder="Secretaría" /></label>
@@ -89,12 +89,12 @@ export default function AccessManager() {
                     );
                   })}
                 </div>
-                <span className="mt-1 block text-xs text-slate-500">Marca las dos para que pueda registrar ingresos y gastos.</span>
-                <label className={`mt-2 flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium ${form.verBalance ? "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200" : "border-slate-200 dark:border-slate-700"}`}>
-                  <input type="checkbox" checked={Boolean(form.verBalance)} onChange={(e) => setForm({ ...form, verBalance: e.target.checked })} className="h-4 w-4 accent-amber-600" />Puede ver el Balance (dinero total y últimos movimientos)
+                <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Marca las dos para que pueda registrar ingresos y gastos.</span>
+                <label className={`mt-2 flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium ${form.verBalance ? "border-indigo-600 bg-indigo-50 text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-200" : "border-slate-200 dark:border-slate-700"}`}>
+                  <input type="checkbox" checked={Boolean(form.verBalance)} onChange={(e) => setForm({ ...form, verBalance: e.target.checked })} className="h-4 w-4 accent-indigo-600" />Puede ver el Balance (dinero total y últimos movimientos)
                 </label></fieldset>
             </div>
-            <p className="text-xs text-slate-500">Deja el monto máximo en 0 para no poner tope.</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Deja el monto máximo en 0 para no poner tope.</p>
             <div className="flex justify-end gap-2"><button type="button" onClick={() => setForm(null)} className="btn-sec">Cancelar</button><button className="btn">Guardar</button></div>
           </form>
         </div>
@@ -103,4 +103,4 @@ export default function AccessManager() {
   );
 }
 
-const Dato = ({ t, v }) => <div><dt className="text-slate-500">{t}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>;
+const Dato = ({ t, v }) => <div><dt className="text-slate-500 dark:text-slate-400">{t}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>;

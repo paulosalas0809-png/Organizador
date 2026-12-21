@@ -23,8 +23,8 @@ export default function MiniAppCaja({ incrustada = false }) {
   }, [cargarCaja]);
 
   return (
-    <div className={incrustada ? "" : "mx-auto min-h-screen max-w-md px-3 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"}>
-      {!caja.listo ? <p className="p-16 text-center text-sm text-slate-500">Cargando…</p> : caja.usuario ? <Registro /> : <Ingreso />}
+    <div className={incrustada ? "" : "caja-app mx-auto min-h-screen max-w-md px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))]"}>
+      {!caja.listo ? <p className="p-16 text-center text-sm text-slate-500 dark:text-slate-400">Cargando…</p> : caja.usuario ? <Registro /> : <Ingreso />}
     </div>
   );
 }
@@ -45,33 +45,35 @@ function Ingreso() {
   };
 
   return (
-    <div className="pt-6 text-center">
-      <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-600 text-white"><GraduationCap size={26} /></span>
-      <h1 className="mt-3 text-xl font-bold tracking-tight">Caja del colegio</h1>
-      <p className="text-sm text-slate-500">{caja.colegio || "Registro rápido de ingresos y gastos"}</p>
+    <div className="text-center">
+      <div className="cabecera !pb-8">
+      <GraduationCap size={40} strokeWidth={1.75} className="mx-auto" />
+      <h1 className="mt-2 text-3xl font-bold tracking-tight">Caja del colegio</h1>
+      <p className="mt-1 text-sm text-indigo-100">{caja.colegio || "Registro rápido de ingresos y gastos"}</p>
+      </div>
 
       {caja.perfiles.length > 0 && (
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           {caja.perfiles.map((p) => (
             <button key={p.id} onClick={() => { setPerfil(perfil?.id === p.id ? null : p); setPin(""); setError(""); }}
-              className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium transition ${perfil?.id === p.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"}`}>
+              className={`flex items-center gap-2 min-h-11 rounded-full border px-4 py-2 text-sm font-semibold transition ${perfil?.id === p.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-800"}`}>
               <UserRound size={15} />{p.cargo ? `${p.cargo} - ${p.nombre}` : p.nombre}
             </button>
           ))}
         </div>
       )}
 
-      <p className="mt-6 text-sm font-medium">{perfil ? `PIN de ${perfil.nombre}` : "Ingresa tu PIN de 4 dígitos"}</p>
+      <p className="mt-7 text-base font-semibold">{perfil ? `PIN de ${perfil.nombre}` : "Ingresa tu PIN de 4 dígitos"}</p>
       <div className="mt-3 flex justify-center gap-3" aria-label={`${pin.length} de 4 dígitos`}>
-        {[0, 1, 2, 3].map((i) => <i key={i} className={`h-3.5 w-3.5 rounded-full ${i < pin.length ? "bg-indigo-600" : "bg-slate-300 dark:bg-slate-700"}`} />)}
+        {[0, 1, 2, 3].map((i) => <i key={i} className={`h-4 w-4 rounded-full border-2 transition ${i < pin.length ? "scale-110 border-indigo-600 bg-indigo-600 dark:border-indigo-300 dark:bg-indigo-300" : "border-slate-400 dark:border-slate-600"}`} />)}
       </div>
       {caja.bloqueado && !error && <p className="mx-auto mt-4 flex max-w-xs items-center justify-center gap-2 rounded-xl bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400"><ShieldAlert size={16} />Tu acceso fue bloqueado por Dirección.</p>}
       {error && <p className="mx-auto mt-4 flex max-w-xs items-center justify-center gap-2 rounded-xl bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400"><ShieldAlert size={16} />{error}</p>}
 
-      <div className="mx-auto mt-6 grid max-w-[17rem] grid-cols-3 gap-3">
+      <div className="mx-auto mt-6 grid max-w-[18rem] grid-cols-3 gap-3">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "←"].map((d, i) => d === "" ? <span key={i} /> : (
           <button key={i} onClick={() => (d === "←" ? setPin(pin.slice(0, -1)) : tocar(d))} aria-label={d === "←" ? "Borrar" : d}
-            className="grid h-16 place-items-center rounded-2xl border border-slate-200 bg-white text-2xl font-semibold shadow-sm active:scale-95 dark:border-slate-700 dark:bg-slate-800">
+            className="num mx-auto grid h-18 w-18 place-items-center rounded-full bg-slate-200/70 text-3xl font-medium transition active:scale-95 active:bg-indigo-600 active:text-white dark:bg-slate-800">
             {d === "←" ? <Delete size={22} /> : d}
           </button>
         ))}
@@ -180,38 +182,37 @@ function Registro() {
 
   return (
     <div className="space-y-4">
-      <header className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-4 text-white shadow-lg shadow-indigo-600/20">
-        <span className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-white/15"><GraduationCap size={22} /></span>
+      <header className="cabecera flex items-start gap-3 !pb-18">
         <div className="min-w-0 flex-1 leading-tight">
-          <span className="text-xs text-indigo-100">{caja.colegio || "Caja del colegio"}</span>
-          <b className="block truncate text-base">Hola, {u.nombre}</b>
-          <span className="text-[11px] text-indigo-100">{u.permiso === "ambos" ? "Ingresos y gastos" : u.permiso === "ingresos" ? "Solo ingresos" : "Solo gastos"}{u.tope > 0 ? ` · tope ${soles(u.tope, 0)}` : ""}</span>
+          <span className="flex items-center gap-1.5 text-xs text-indigo-100"><GraduationCap size={16} className="flex-none" />{caja.colegio || "Caja del colegio"}</span>
+          <b className="mt-1 block truncate text-2xl font-bold tracking-tight">Hola, {u.nombre}</b>
+          <span className="text-xs text-indigo-100">{u.permiso === "ambos" ? "Ingresos y gastos" : u.permiso === "ingresos" ? "Solo ingresos" : "Solo gastos"}{u.tope > 0 ? ` · tope ${soles(u.tope, 0)}` : ""}</span>
         </div>
-        <button onClick={salirCaja} className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-white/15 transition hover:bg-white/25" title="Salir" aria-label="Salir"><LogOut size={17} /></button>
+        <button onClick={salirCaja} className="grid h-11 w-11 flex-none place-items-center rounded-full bg-white/15 transition hover:bg-white/25" title="Salir" aria-label="Salir"><LogOut size={17} /></button>
       </header>
 
       {hecho && (
-        <div role="status" className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-          <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-emerald-600 text-white"><Check size={18} /></span>
+        <div role="status" className="flex items-center gap-3 relative -mt-12 mb-16 rounded-2xl bg-emerald-600 p-3.5 text-white shadow-lg">
+          <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-white text-emerald-700"><Check size={18} /></span>
           <div className="text-sm leading-tight"><b className="block">¡Registrado!</b><span className="text-xs">Se está anotando en tu hoja de Google Sheets.</span></div>
         </div>
       )}
 
-      <div className={`grid gap-2 ${pestanas.length === 3 ? "grid-cols-3" : pestanas.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+      <div className={`pestanas grid gap-1 ${pestanas.length === 3 ? "grid-cols-3" : pestanas.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
           {pestanas.map((t) => {
             const activo = tipo === t, ing = t === "ingreso", bal = t === "balance";
-            const color = bal ? "bg-amber-500 text-white shadow-lg shadow-amber-500/25" : ing ? "bg-emerald-600 text-white shadow-lg shadow-emerald-600/25" : "bg-coral-500 text-white shadow-lg shadow-coral-500/25";
+            const color = bal ? "bg-indigo-600 text-white" : ing ? "bg-emerald-600 text-white" : "bg-coral-500 text-white";
             return (
               <button type="button" key={t} onClick={() => { setTipo(t); setError(""); }}
-                className={`flex items-center justify-center gap-1.5 rounded-2xl py-4 font-bold transition ${pestanas.length === 3 ? "text-sm" : "text-base"} ${activo ? color : "bg-white text-slate-500 shadow-sm dark:bg-slate-800"}`}>
-                {bal ? <Scale size={18} /> : ing ? <ArrowDownCircle size={18} /> : <ArrowUpCircle size={18} />}{bal ? "BALANCE" : ing ? "+ INGRESO" : "− GASTO"}
+                className={`flex items-center justify-center min-h-13 gap-1.5 whitespace-nowrap rounded-xl font-bold transition ${pestanas.length === 3 ? "text-xs" : "text-base"} ${activo ? color : "text-slate-600 dark:text-slate-300"}`}>
+                {bal ? <Scale size={17} className="flex-none" /> : ing ? <ArrowDownCircle size={17} className="flex-none" /> : <ArrowUpCircle size={17} className="flex-none" />}{bal ? "BALANCE" : ing ? "+ INGRESO" : "− GASTO"}
               </button>
             );
           })}
       </div>
 
       {tipo === "balance" ? <PanelBalance /> : (<>
-      <form onSubmit={enviar} className="card space-y-4 !p-4">
+      <form onSubmit={enviar} className="card space-y-5 !p-4">
         {esIngreso && (
           <div className="grid grid-cols-2 gap-2">
             <Opcion activa={!sinSaber} onClick={() => { setSinSaber(false); setError(""); }} color="emerald" bloque>Sé de quién es</Opcion>
@@ -219,13 +220,13 @@ function Registro() {
           </div>
         )}
         {desconocido ? (
-          <label className="block"><Paso n="1">Pista para identificarlo <span className="font-normal text-slate-400">· opcional</span></Paso>
+          <label className="block"><Paso n="1">Pista para identificarlo <span className="font-normal text-slate-500 dark:text-slate-400">· opcional</span></Paso>
             <input className="field" maxLength={80} value={f.nota} onChange={(e) => setF({ ...f, nota: e.target.value })} placeholder="Ej.: nombre en el voucher, quién lo trajo, Yape de Rosa…" />
-            <span className="mt-1 block text-xs text-slate-500">Se guarda como «pago por identificar». Cuando sepas de quién es, búscalo abajo en «Pagos por identificar» y elige al alumno.</span>
+            <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Se guarda como «pago por identificar». Cuando sepas de quién es, búscalo abajo en «Pagos por identificar» y elige al alumno.</span>
           </label>
         ) : esIngreso ? (
           <>
-            {grados === null ? <p className="text-sm text-slate-500">Cargando grados y alumnos…</p> : grados.length === 0 ? (
+            {grados === null ? <p className="text-sm text-slate-500 dark:text-slate-400">Cargando grados y alumnos…</p> : grados.length === 0 ? (
               <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Aún no se leyó la lista de alumnos del libro. Dirección debe pulsar «Actualizar ahora» en la conexión con la hoja.</p>
             ) : (
               <>
@@ -238,18 +239,18 @@ function Registro() {
                   <div>
                     <Paso n="2">Alumno</Paso>
                     {f.alumno ? (
-                      <button type="button" onClick={() => setF({ ...f, alumno: "", meses: [], monto: "" })} className="flex w-full items-center justify-between rounded-xl border border-emerald-600 bg-emerald-50 px-3 py-2.5 text-left text-sm font-semibold text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
-                        <span>{f.alumno}{alumno?.pension ? <span className="ml-2 font-normal text-emerald-700 dark:text-emerald-300">pensión {soles(alumno.pension)}</span> : null}</span><span className="text-xs font-normal">Cambiar</span>
+                      <button type="button" onClick={() => setF({ ...f, alumno: "", meses: [], monto: "" })} className="flex w-full items-center justify-between gap-3 rounded-xl bg-emerald-50 px-3.5 py-3 text-left text-base ring-1 ring-emerald-600 font-semibold text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+                        <span>{f.alumno}{alumno?.pension ? <span className="block text-xs font-normal text-emerald-700 dark:text-emerald-300">pensión {soles(alumno.pension)}</span> : null}</span><span className="text-xs font-semibold underline underline-offset-2">Cambiar</span>
                       </button>
                     ) : (
                       <>
                         <input className="field" value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Escribe parte del nombre o apellido…" />
-                        <ul className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                        <ul className="mt-2 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                           {lista.map((a) => (
-                            <li key={a.nombre}><button type="button" onClick={() => setF({ ...f, alumno: a.nombre, meses: [], monto: "" })} className="flex w-full justify-between px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
-                              <span>{a.nombre}</span>{a.pension ? <span className="text-xs text-slate-500">{soles(a.pension, 0)}</span> : null}</button></li>
+                            <li key={a.nombre}><button type="button" onClick={() => setF({ ...f, alumno: a.nombre, meses: [], monto: "" })} className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                              <span>{a.nombre}</span>{a.pension ? <span className="text-xs text-slate-500 dark:text-slate-400">{soles(a.pension, 0)}</span> : null}</button></li>
                           ))}
-                          {lista.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No hay alumnos con ese nombre en este grado.</li>}
+                          {lista.length === 0 && <li className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">No hay alumnos con ese nombre en este grado.</li>}
                         </ul>
                       </>
                     )}
@@ -257,8 +258,8 @@ function Registro() {
                 )}
                 {f.alumno && (
                   <div>
-                    <Paso n="3">Mes que paga <span className="font-normal text-slate-400">· puedes elegir varios</span></Paso>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <Paso n="3">Mes que paga <span className="font-normal text-slate-500 dark:text-slate-400">· puedes elegir varios</span></Paso>
+                    <div className="grid grid-cols-4 gap-2">
                       {MESES_PAGO.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="emerald" bloque compacto>{corto(m)}</Opcion>)}
                     </div>
                   </div>
@@ -269,7 +270,7 @@ function Registro() {
         ) : (
           <>
             {esDocente ? (
-              docentes === null ? <p className="text-sm text-slate-500">Cargando la lista de egresos fijos…</p> : docentes.length === 0 ? (
+              docentes === null ? <p className="text-sm text-slate-500 dark:text-slate-400">Cargando la lista de egresos fijos…</p> : docentes.length === 0 ? (
                 <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Estoy leyendo la lista de la pestaña EGRESOS FIJOS del libro. Cierra y vuelve a abrir la app en un minuto.</p>
               ) : (
                 <>
@@ -280,11 +281,11 @@ function Registro() {
                     </select></label>
                   {f.docente && (
                     <div>
-                      <Paso n="2">Mes que trabajó <span className="font-normal text-slate-400">· el de marzo se paga en abril: elige marzo</span></Paso>
-                      <div className="grid grid-cols-4 gap-1.5">
+                      <Paso n="2">Mes que trabajó <span className="font-normal text-slate-500 dark:text-slate-400">· el de marzo se paga en abril: elige marzo</span></Paso>
+                      <div className="grid grid-cols-4 gap-2">
                         {MESES_PLANILLA.map((m) => <Opcion key={m} activa={f.meses.includes(m)} onClick={() => alternarMes(m)} color="coral" bloque compacto>{corto(m)}</Opcion>)}
                       </div>
-                      <span className="mt-1 block text-xs text-slate-500">Se anota en GASTOS 2026 y la hoja lo suma sola en su casilla de EGRESOS FIJOS (mes trabajado) y en el dashboard de egresos.</span>
+                      <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Se anota en GASTOS 2026 y la hoja lo suma sola en su casilla de EGRESOS FIJOS (mes trabajado) y en el dashboard de egresos.</span>
                     </div>
                   )}
                 </>
@@ -292,8 +293,8 @@ function Registro() {
             ) : (
               <label className="block"><Paso n="1">En qué se gastó</Paso>
                 <input className="field" maxLength={120} value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} placeholder="Ej.: almuerzo, luz, pago sueldo vilma…" />
-                <span className="mt-1 block text-xs text-slate-500">Escríbelo como en tu cuaderno: la hoja lo clasifica sola.</span>
-                <span className="mt-2 block rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-500/10 dark:text-sky-200">
+                <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Escríbelo como en tu cuaderno: la hoja lo clasifica sola.</span>
+                <span className="mt-3 block rounded-xl bg-indigo-50 px-3.5 py-3 text-xs leading-relaxed text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-200">
                   <b>Sueldos:</b> escribe «sueldo» y el nombre, y si quieres el mes que trabajó.<br />
                   • <b>sueldo jaime noviembre</b> → va a noviembre en EGRESOS FIJOS y en el dashboard sale en <b>diciembre</b> (el mes siguiente, cuando se paga).<br />
                   • <b>sueldo jaime</b> (sin mes) → cuenta como trabajo del mes anterior al pago.<br />
@@ -305,10 +306,10 @@ function Registro() {
 
         <label className="block text-center">
           <Paso n={desconocido ? "2" : esIngreso ? "4" : esDocente ? "3" : "2"} centro>{esIngreso ? "Monto pagado" : esDocente ? "Monto pagado" : "Monto"}</Paso>
-          <div className={`flex items-center justify-center gap-2 rounded-2xl border-2 px-4 py-3 ${pasaTope ? "border-coral-500" : esIngreso ? "border-emerald-500/40" : "border-coral-400/40"}`}>
-            <span className="text-2xl font-bold text-slate-400">S/</span>
+          <div className={`flex items-center justify-center gap-2 rounded-2xl px-4 py-4 ring-1 transition focus-within:ring-2 ${pasaTope ? "bg-coral-50 ring-coral-500 dark:bg-coral-500/10" : esIngreso ? "bg-emerald-50 ring-emerald-600/25 focus-within:ring-emerald-600 dark:bg-emerald-500/10 dark:ring-emerald-400/30" : "bg-coral-50 ring-coral-500/25 focus-within:ring-coral-500 dark:bg-coral-500/10 dark:ring-coral-400/30"}`}>
+            <span className="text-2xl font-semibold text-slate-500 dark:text-slate-400">S/</span>
             <input inputMode="decimal" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="0.00"
-              aria-label="Monto en Soles" className="num w-full bg-transparent text-center text-4xl font-extrabold tracking-tight outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700" />
+              aria-label="Monto en Soles" className="num w-full bg-transparent text-center text-5xl font-bold tracking-tight outline-none placeholder:text-slate-400/60 dark:placeholder:text-slate-600" />
           </div>
           {pasaTope && <span className="mt-1 block text-xs font-medium text-coral-600">Supera tu tope de {soles(u.tope)}. Pide a Dirección que lo registre.</span>}
         </label>
@@ -321,7 +322,7 @@ function Registro() {
             </div>
           </div>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-3">
           <label className="min-w-0"><span className="label">Fecha</span>
             <input type="date" className="field block w-full min-w-0 max-w-full appearance-none" value={fechaMov || hoyISO()} max={hoyISO()} onChange={(e) => setFechaMov(e.target.value === hoyISO() ? "" : e.target.value)} /></label>
           <label className="min-w-0"><span className="label">N.° operación</span>
@@ -330,12 +331,12 @@ function Registro() {
         {fechaMov && <p className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Ojo: este registro va con fecha <b>{diaCorto(fechaMov)}</b>, no de hoy. Si es de hoy, vuelve a poner la fecha de hoy.</p>}
 
         {resumen && (
-          <div className={`rounded-xl px-3 py-2.5 text-sm ${esIngreso ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200" : "bg-coral-50 text-coral-700 dark:bg-coral-500/10 dark:text-coral-400"}`}>
-            <span className="block text-[11px] font-semibold uppercase tracking-wider opacity-70">Vas a registrar</span>{resumen}
+          <div className={`border-t border-dashed border-slate-300 pt-4 text-base font-semibold dark:border-slate-700`}>
+            <span className="mb-0.5 block text-xs font-medium text-slate-500 dark:text-slate-400">Vas a registrar</span>{resumen}
           </div>
         )}
         {error && <p className="rounded-xl bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400">{error}</p>}
-        <button disabled={enviando || pasaTope} className={`flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold text-white transition disabled:opacity-50 ${hecho ? "bg-slate-900 dark:bg-slate-700" : esIngreso ? "bg-emerald-600 hover:bg-emerald-500" : "bg-coral-500 hover:bg-coral-600"}`}>
+        <button disabled={enviando || pasaTope} className={`flex w-full items-center justify-center gap-2 min-h-14 rounded-2xl px-2 py-3.5 text-[0.95rem] font-bold tracking-tight text-white transition active:scale-[0.98] disabled:opacity-50 ${hecho ? "bg-slate-900 dark:bg-slate-700" : esIngreso ? "bg-emerald-600 hover:bg-emerald-700" : "bg-coral-500 hover:bg-coral-600"}`}>
           {hecho ? <><Check size={20} />Registrado</> : enviando ? "Enviando…" : `Registrar ${esIngreso ? "ingreso" : "gasto"}${monto > 0 ? ` de ${soles(monto)}` : ""} · ${fechaMov ? diaCorto(fechaMov) : `hoy ${diaCorto(hoyISO())}`}`}
         </button>
       </form>
@@ -343,20 +344,20 @@ function Registro() {
       {tipos.includes("ingreso") && <IdentificarPagos refrescar={refrescar} compacto />}
 
       <section>
-        <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Tus últimos registros de hoy</h2>
-        {caja.recientes.length === 0 ? <p className="card !p-4 text-sm text-slate-500">Aún no registras movimientos hoy.</p> : (
+        <h2 className="mb-2 mt-2 px-1 text-base font-bold">Tus últimos registros de hoy</h2>
+        {caja.recientes.length === 0 ? <p className="card !p-4 text-sm text-slate-500 dark:text-slate-400">Aún no registras movimientos hoy.</p> : (
           <ul className="card divide-y divide-slate-100 !p-0 dark:divide-slate-800">
             {caja.recientes.map((t) => (
               <li key={t.id} className="flex items-center gap-3 px-4 py-3">
                 <span className={`grid h-9 w-9 flex-none place-items-center rounded-full ${t.tipo === "ingreso" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-coral-100 text-coral-700 dark:bg-coral-500/15 dark:text-coral-400"}`}>
                   {t.tipo === "ingreso" ? <ArrowDownCircle size={18} /> : <ArrowUpCircle size={18} />}</span>
                 <div className="min-w-0 flex-1 leading-tight">
-                  <b className="block truncate text-sm">{t.concepto || t.categoria}</b>
-                  <span className="text-xs text-slate-500">{t.fecha?.slice(8, 10)}/{t.fecha?.slice(5, 7)} · {t.categoria}{t.sync === "error" && t.syncMsg ? ` · ${t.syncMsg}` : ""}</span>
+                  <b className="block truncate text-sm font-semibold">{t.concepto || t.categoria}</b>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">{t.fecha?.slice(8, 10)}/{t.fecha?.slice(5, 7)} · {t.categoria}{t.sync === "error" && t.syncMsg ? ` · ${t.syncMsg}` : ""}</span>
                 </div>
                 <div className="text-right leading-tight">
                   <b className={`num block text-sm ${t.tipo === "ingreso" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{t.tipo === "ingreso" ? "+" : "−"}{soles(t.monto)}</b>
-                  <span className={`mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${SYNC[t.sync]?.clase}`}>{SYNC[t.sync]?.texto}</span>
+                  <span className={`mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-xs font-medium ${SYNC[t.sync]?.clase}`}>{SYNC[t.sync]?.texto}</span>
                 </div>
               </li>
             ))}
@@ -384,16 +385,16 @@ function PanelBalance() {
   const r = b?.resumen;
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 p-5 text-white shadow-lg shadow-amber-500/25">
-        <div className="flex items-center"><span className="flex-1 text-xs font-semibold uppercase tracking-wider text-amber-50">Dinero que debería haber ahora</span>
-          <button onClick={() => cargar(true)} disabled={cargando} className="grid h-9 w-9 place-items-center rounded-xl bg-white/20 transition hover:bg-white/30" title="Actualizar" aria-label="Actualizar">
+      <section className="campo-azul rounded-2xl bg-indigo-600 p-5 text-white">
+        <div className="flex items-center"><span className="flex-1 text-sm font-medium text-indigo-100">Dinero que debería haber ahora</span>
+          <button onClick={() => cargar(true)} disabled={cargando} className="grid h-11 w-11 place-items-center rounded-full bg-white/15 transition hover:bg-white/30" title="Actualizar" aria-label="Actualizar">
             <RefreshCw size={16} className={cargando ? "animate-spin" : ""} /></button></div>
-        <b className="num mt-1 block text-4xl">{b ? soles(b.resultado) : cargando ? "…" : "—"}</b>
-        <span className="text-xs text-amber-50">Ingresos menos egresos del año, según el BALANCE GENERAL de tu Sheets{b?.leido ? ` · leído ${b.leido}` : ""}</span>
+        <b className="num mb-1 block text-[2.6rem] font-bold leading-tight tracking-tight">{b ? soles(b.resultado) : cargando ? "…" : "—"}</b>
+        <span className="block text-xs text-indigo-100">Ingresos menos egresos del año, según el BALANCE GENERAL de tu Sheets{b?.leido ? ` · leído ${b.leido}` : ""}</span>
         {b && (
-          <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
-            <div className="rounded-xl bg-white/15 p-3"><span className="block text-[11px] text-amber-50">Ingresos totales</span><b className="num">{soles(b.ingresos)}</b></div>
-            <div className="rounded-xl bg-white/15 p-3"><span className="block text-[11px] text-amber-50">Egresos totales</span><b className="num">{soles(b.egresos)}</b></div>
+          <div className="mt-4 grid grid-cols-2 divide-x divide-white/25 border-t border-white/25 pt-4 text-lg">
+            <div><span className="block text-xs text-indigo-100">Ingresos totales</span><b className="num">{soles(b.ingresos)}</b></div>
+            <div className="pl-4"><span className="block text-xs text-indigo-100">Egresos totales</span><b className="num">{soles(b.egresos)}</b></div>
           </div>
         )}
       </section>
@@ -408,7 +409,7 @@ function PanelBalance() {
       {b && ver === "resumen" && r && (
         <>
           <section className="card space-y-1 !p-4">
-            <h3 className="text-sm font-bold">Estado de resultados {r.periodo && <span className="font-normal text-slate-500">· {r.periodo}</span>}</h3>
+            <h3 className="text-lg font-bold tracking-tight">Estado de resultados {r.periodo && <span className="text-xs font-normal tracking-normal text-slate-500 dark:text-slate-400">· {r.periodo}</span>}</h3>
             <Grupo titulo="Ingresos" g={r.ingresos} color="emerald" />
             <Grupo titulo="Egresos operativos" g={r.operativos} color="coral" />
             <Fila nombre="Resultado operativo" valor={r.resultadoOperativo} fuerte />
@@ -418,11 +419,11 @@ function PanelBalance() {
           </section>
           {r.indicadores?.length > 0 && (
             <section className="card !p-4">
-              <h3 className="mb-2 text-sm font-bold">Indicadores clave</h3>
+              <h3 className="mb-3 text-lg font-bold tracking-tight">Indicadores clave</h3>
               <ul className="space-y-2">
                 {r.indicadores.map((x) => (
                   <li key={x.nombre} className="flex items-start gap-3">
-                    <div className="min-w-0 flex-1 leading-tight"><b className="block text-sm">{x.nombre}</b><span className="text-[11px] text-slate-500">{x.nota}</span></div>
+                    <div className="min-w-0 flex-1 leading-tight"><b className="block text-sm">{x.nombre}</b><span className="text-xs text-slate-500 dark:text-slate-400">{x.nota}</span></div>
                     <b className="num whitespace-nowrap text-sm">{x.valor}</b>
                   </li>
                 ))}
@@ -436,8 +437,8 @@ function PanelBalance() {
           {r.mensual.map((m) => (
             <li key={m.mes} className="px-4 py-3">
               <div className="flex items-center"><b className="flex-1 text-sm">{m.mes}</b>
-                <b className={`num text-sm ${neg(m.resultado) ? "text-coral-600 dark:text-coral-400" : "text-emerald-700 dark:text-emerald-400"}`}>{m.resultado}</b></div>
-              <div className="mt-1 grid grid-cols-3 gap-2 text-[11px] text-slate-500">
+                <b className={`num text-base ${neg(m.resultado) ? "text-coral-600 dark:text-coral-400" : "text-emerald-700 dark:text-emerald-400"}`}>{m.resultado}</b></div>
+              <div className="mt-1 grid grid-cols-3 gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span>Ingresos<b className="num block text-xs text-slate-700 dark:text-slate-200">{m.ingresos}</b></span>
                 <span>Egresos<b className="num block text-xs text-slate-700 dark:text-slate-200">{m.egresos}</b></span>
                 <span>Saldo acumulado<b className={`num block text-xs ${neg(m.saldo) ? "text-coral-600 dark:text-coral-400" : "text-slate-700 dark:text-slate-200"}`}>{m.saldo}</b></span>
@@ -452,20 +453,20 @@ function PanelBalance() {
             <Opcion activa={ver === "ingresos"} onClick={() => setVer("ingresos")} color="emerald" bloque>Últimos ingresos</Opcion>
             <Opcion activa={ver === "gastos"} onClick={() => setVer("gastos")} color="coral" bloque>Últimos egresos</Opcion>
           </div>
-          {lista.length === 0 ? <p className="card !p-4 text-sm text-slate-500">No hay movimientos.</p> : (
+          {lista.length === 0 ? <p className="card !p-4 text-sm text-slate-500 dark:text-slate-400">No hay movimientos.</p> : (
             <ul className="card divide-y divide-slate-100 !p-0 dark:divide-slate-800">
               {lista.map((t, i) => (
                 <li key={i} className="flex items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1 leading-tight">
                     <b className="block truncate text-sm">{t.concepto || "(sin concepto)"}</b>
-                    <span className="text-xs text-slate-500">{fechaCorta(t.fecha)}{t.grado ? ` · ${t.grado}` : ""}{t.mes ? ` · ${t.mes}` : ""}{t.medio ? ` · ${t.medio}` : ""}</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{fechaCorta(t.fecha)}{t.grado ? ` · ${t.grado}` : ""}{t.mes ? ` · ${t.mes}` : ""}{t.medio ? ` · ${t.medio}` : ""}</span>
                   </div>
                   <b className={`num text-sm ${ver === "ingresos" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{ver === "ingresos" ? "+" : "−"}{soles(t.monto)}</b>
                 </li>
               ))}
             </ul>
           )}
-          <p className="px-1 text-[11px] text-slate-500">Son los últimos 25 movimientos anotados en INGRESOS 2026 REGULAR y GASTOS 2026 (de la app o escritos a mano).</p>
+          <p className="px-1 text-xs text-slate-500 dark:text-slate-400">Son los últimos 25 movimientos anotados en INGRESOS 2026 REGULAR y GASTOS 2026 (de la app o escritos a mano).</p>
         </section>
       )}
     </div>
@@ -476,10 +477,10 @@ const neg = (v) => String(v || "").trim().startsWith("-");
 
 function Fila({ nombre, valor, pct, fuerte, grande, sangria }) {
   return (
-    <div className={`flex items-baseline gap-2 ${fuerte ? "border-t border-slate-100 pt-2 dark:border-slate-800" : ""} ${sangria ? "pl-3" : ""}`}>
-      <span className={`min-w-0 flex-1 ${fuerte ? "font-bold" : "text-slate-600 dark:text-slate-300"} ${grande ? "text-base" : "text-sm"}`}>{nombre}</span>
-      {pct && <span className="text-[11px] text-slate-400">{pct}</span>}
-      <b className={`num whitespace-nowrap ${grande ? "text-base" : "text-sm"} ${fuerte && neg(valor) ? "text-coral-600 dark:text-coral-400" : ""}`}>{valor || "—"}</b>
+    <div className={`flex items-baseline gap-2 ${fuerte ? "border-t border-slate-200 pt-2 dark:border-slate-800" : ""} ${sangria ? "pl-3" : ""}`}>
+      <span className={`min-w-0 flex-1 ${fuerte ? "font-bold" : "text-slate-600 dark:text-slate-300"} ${grande ? "text-lg" : "text-sm"}`}>{nombre}</span>
+      {pct && <span className="num text-xs text-slate-500 dark:text-slate-400">{pct}</span>}
+      <b className={`num whitespace-nowrap ${grande ? "text-lg" : "text-sm"} ${fuerte && neg(valor) ? "text-coral-600 dark:text-coral-400" : ""}`}>{valor || "—"}</b>
     </div>
   );
 }
@@ -487,8 +488,8 @@ function Fila({ nombre, valor, pct, fuerte, grande, sangria }) {
 function Grupo({ titulo, g, color }) {
   if (!g) return null;
   return (
-    <div className="space-y-1 pt-2">
-      <span className={`block text-[11px] font-semibold uppercase tracking-wider ${color === "emerald" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{titulo}</span>
+    <div className="space-y-1.5 pb-2 pt-3">
+      <span className={`block text-sm font-bold ${color === "emerald" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{titulo}</span>
       {g.lineas.map((l) => <Fila key={l.nombre} nombre={l.nombre} valor={l.total} pct={l.pct} sangria />)}
       <Fila nombre={`Total ${titulo.toLowerCase()}`} valor={g.total} pct={g.pct} fuerte />
     </div>
@@ -502,8 +503,8 @@ const COLOR = {
 };
 function Paso({ n, children, centro }) {
   return (
-    <span className={`mb-1.5 flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 ${centro ? "justify-center" : ""}`}>
-      <i className="grid h-5 w-5 place-items-center rounded-full bg-slate-900 text-[10px] font-bold not-italic text-white dark:bg-slate-100 dark:text-slate-900">{n}</i>{children}
+    <span className={`mb-2 flex items-center gap-2 text-sm font-semibold ${centro ? "justify-center" : ""}`}>
+      <i className="num grid h-6 w-6 flex-none place-items-center rounded-full bg-indigo-100 text-xs font-bold not-italic text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-200">{n}</i>{children}
     </span>
   );
 }
@@ -511,7 +512,7 @@ function Paso({ n, children, centro }) {
 function Opcion({ activa, onClick, children, color, bloque, compacto }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={activa}
-      className={`rounded-xl border ${compacto ? "px-1 py-2.5 text-xs" : "px-3 py-2 text-sm"} font-medium transition active:scale-95 ${bloque ? "w-full" : ""} ${activa ? COLOR[color] : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>
+      className={`min-h-11 rounded-xl border ${compacto ? "px-1 py-2 text-xs" : "px-2 py-2 text-sm"} font-semibold transition active:scale-95 ${bloque ? "w-full" : ""} ${activa ? COLOR[color] : "border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>
       {children}
     </button>
   );

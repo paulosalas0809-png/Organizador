@@ -49,7 +49,7 @@ export default function AuditTable() {
     try { await editarTx(edit.id, { ...edit, monto: parseFloat(edit.monto) }); setEdit(null); } catch (err) { /* aviso mostrado */ }
   };
   const Sel = ({ k, titulo, ops }) => (
-    <select aria-label={titulo} className="field !w-auto !py-2 text-xs" value={f[k]} onChange={(e) => poner(k, e.target.value)}>
+    <select aria-label={titulo} className="field !w-auto !text-sm" value={f[k]} onChange={(e) => poner(k, e.target.value)}>
       <option value="">{titulo}</option>{ops.map((o) => Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o}>{o}</option>)}
     </select>
   );
@@ -59,8 +59,8 @@ export default function AuditTable() {
     <div className="space-y-4">
       <IdentificarPagos refrescar={sinIdentificar} alCambiar={cargarAdmin} />
       <div className="flex flex-wrap items-end gap-3">
-        <div className="mr-auto"><h1 className="text-2xl font-bold tracking-tight">Libro Caja y Auditoría</h1>
-          <p className="text-sm text-slate-500"><span className="num">{filas.length}</span> movimientos · ingresos <b className="num text-emerald-700 dark:text-emerald-400">{soles(ing)}</b> · gastos <b className="num text-coral-600 dark:text-coral-400">{soles(gas)}</b> · neto <b className="num">{soles(ing - gas)}</b></p></div>
+        <div className="mr-auto"><h1 className="text-3xl font-bold tracking-tight">Libro Caja y Auditoría</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400"><span className="num">{filas.length}</span> movimientos · ingresos <b className="num text-emerald-700 dark:text-emerald-400">{soles(ing)}</b> · gastos <b className="num text-coral-600 dark:text-coral-400">{soles(gas)}</b> · neto <b className="num">{soles(ing - gas)}</b></p></div>
         <button onClick={descargar} className="btn" disabled={!filas.length}><Download size={16} />Descargar Excel (.csv)</button>
       </div>
 
@@ -79,37 +79,37 @@ export default function AuditTable() {
 
       <div className="card overflow-x-auto !p-0">
         <table className="w-full min-w-[900px] text-left text-sm">
-          <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
-            <tr>{["Fecha", "Sem.", "Tipo", "Categoría / concepto", "Medio", "Registrado por", "Monto", "Excel", ""].map((h) => <th key={h} className={`px-3 py-2.5 font-semibold ${h === "Monto" ? "text-right" : ""}`}>{h}</th>)}</tr>
+          <thead className="border-b border-slate-200 text-xs text-slate-500 dark:text-slate-400 dark:border-slate-800">
+            <tr>{["Fecha", "Sem.", "Tipo", "Categoría / concepto", "Medio", "Registrado por", "Monto", "Excel", ""].map((h) => <th key={h} className={`px-3 py-3 font-semibold ${h === "Monto" ? "text-right" : ""}`}>{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {visibles.map((t) => (
               <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                <td className="num whitespace-nowrap px-3 py-2.5">{fechaCorta(t.fecha)}<span className="block text-xs text-slate-500">{t.origen === "excel" ? `fila ${t.fila}` : t.hora.slice(0, 5)}</span></td>
-                <td className="num px-3 py-2.5 text-slate-500">{t.semana}</td>
+                <td className="num whitespace-nowrap px-3 py-2.5">{fechaCorta(t.fecha)}<span className="block text-xs text-slate-500 dark:text-slate-400">{t.origen === "excel" ? `fila ${t.fila}` : t.hora.slice(0, 5)}</span></td>
+                <td className="num px-3 py-2.5 text-slate-500 dark:text-slate-400">{t.semana}</td>
                 <td className="px-3 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${t.tipo === "ingreso" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-coral-100 text-coral-700 dark:bg-coral-500/15 dark:text-coral-400"}`}>{t.tipo === "ingreso" ? "Ingreso" : "Gasto"}</span></td>
-                <td className="max-w-[280px] px-3 py-2.5"><b className="block truncate font-medium">{t.concepto || "—"}</b><span className="block truncate text-xs text-slate-500">{t.categoria}{t.nOperacion ? ` · ${t.nOperacion}` : ""}{t.editado ? " · corregido" : ""}</span></td>
+                <td className="max-w-[280px] px-3 py-2.5"><b className="block truncate font-medium">{t.concepto || "—"}</b><span className="block truncate text-xs text-slate-500 dark:text-slate-400">{t.categoria}{t.nOperacion ? ` · ${t.nOperacion}` : ""}{t.editado ? " · corregido" : ""}</span></td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">{t.metodoPago}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">{t.registradoPor}</td>
                 <td className={`num whitespace-nowrap px-3 py-2.5 text-right font-semibold ${t.tipo === "ingreso" ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{t.tipo === "ingreso" ? "+" : "−"}{soles(t.monto)}</td>
                 <td className="px-3 py-2.5"><span title={t.syncMsg || ""} className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${SYNC[t.sync]?.clase}`}>{SYNC[t.sync]?.texto || t.sync}</span></td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-right">
                   {t.origen === "excel" ? <span title={`Viene de la hoja «${t.hoja}», fila ${t.fila}. Se corrige en tu Excel.`} className="inline-flex p-1.5 text-slate-400"><FileSpreadsheet size={15} /></span> : <>
-                  <button onClick={() => setEdit({ ...t })} title="Editar" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"><Pencil size={15} /></button>
+                  <button onClick={() => setEdit({ ...t })} title="Editar" className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"><Pencil size={15} /></button>
                   <button onClick={() => window.confirm(`¿Eliminar este registro de ${soles(t.monto)}? No se puede deshacer.`) && borrarTx(t.id).catch(() => {})} title="Eliminar" className="rounded-lg p-1.5 text-coral-600 hover:bg-coral-50 dark:hover:bg-coral-500/10"><Trash2 size={15} /></button></>}
                 </td>
               </tr>
             ))}
-            {!filas.length && <tr><td colSpan={9} className="px-3 py-10 text-center text-slate-500">No hay movimientos con esos filtros.</td></tr>}
+            {!filas.length && <tr><td colSpan={9} className="px-3 py-10 text-center text-slate-500 dark:text-slate-400">No hay movimientos con esos filtros.</td></tr>}
           </tbody>
         </table>
       </div>
       {visibles.length < filas.length && <div className="text-center"><button onClick={() => setPagina(pagina + 1)} className="btn-sec">Ver más ({filas.length - visibles.length} restantes)</button></div>}
 
       {edit && (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-slate-950/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setEdit(null)}>
+        <div className="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-slate-950/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setEdit(null)}>
           <form onSubmit={guardar} className="card w-full max-w-lg space-y-3">
-            <div className="flex items-center"><h2 className="flex-1 text-base font-bold">Corregir registro</h2><button type="button" onClick={() => setEdit(null)} className="text-slate-500"><X size={18} /></button></div>
+            <div className="flex items-center"><h2 className="flex-1 text-xl font-bold tracking-tight">Corregir registro</h2><button type="button" onClick={() => setEdit(null)} className="text-slate-500 dark:text-slate-400"><X size={18} /></button></div>
             <div className="grid grid-cols-2 gap-3">
               <label><span className="label">Fecha</span><input type="date" className="field" value={edit.fecha} max={datos.hoy} onChange={(e) => setEdit({ ...edit, fecha: e.target.value })} required /></label>
               <label><span className="label">Monto (S/)</span><input type="number" min="0.01" step="0.01" className="field num" value={edit.monto} onChange={(e) => setEdit({ ...edit, monto: e.target.value })} required /></label>
@@ -119,7 +119,7 @@ export default function AuditTable() {
               <label><span className="label">N.° operación / boleta</span><input className="field" maxLength={40} value={edit.nOperacion || ""} onChange={(e) => setEdit({ ...edit, nOperacion: e.target.value })} /></label>
               <label className="col-span-2"><span className="label">Concepto</span><input className="field" maxLength={120} value={edit.concepto || ""} onChange={(e) => setEdit({ ...edit, concepto: e.target.value })} /></label>
             </div>
-            <p className="text-xs text-slate-500">Registrado por {edit.registradoPor}. La corrección queda marcada y, si ya estaba en Excel, se actualiza allí también.</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Registrado por {edit.registradoPor}. La corrección queda marcada y, si ya estaba en Excel, se actualiza allí también.</p>
             <div className="flex justify-end gap-2"><button type="button" onClick={() => setEdit(null)} className="btn-sec">Cancelar</button><button className="btn">Guardar corrección</button></div>
           </form>
         </div>

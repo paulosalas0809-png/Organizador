@@ -1,24 +1,79 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Diseño: azul tinta de lapicero como color de la app; verde solo para lo que entra y rojo solo para lo que sale. */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-coral-50: #fff1f0;
-  --color-coral-100: #ffe1de;
-  --color-coral-400: #ff7a70;
-  --color-coral-500: #f4574b;
-  --color-coral-600: #dc3f33;
-  --color-coral-700: #b93026;
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
+
+  --color-indigo-50: #edf2ff;
+  --color-indigo-100: #dbe5ff;
+  --color-indigo-200: #bccfff;
+  --color-indigo-300: #93b0ff;
+  --color-indigo-500: #2f62ec;
+  --color-indigo-600: #1d4ed0;
+  --color-indigo-700: #183fa8;
+  --color-indigo-900: #14307a;
+
+  --color-emerald-50: #eaf7f0;
+  --color-emerald-100: #d3efdf;
+  --color-emerald-200: #a9dfc2;
+  --color-emerald-300: #7bd3a3;
+  --color-emerald-400: #4cc488;
+  --color-emerald-500: #169a5f;
+  --color-emerald-600: #0b7f4b;
+  --color-emerald-700: #08683d;
+  --color-emerald-900: #0a4329;
+
+  --color-coral-50: #fdf0ee;
+  --color-coral-100: #fbdfdb;
+  --color-coral-400: #ff8d80;
+  --color-coral-500: #d2392c;
+  --color-coral-600: #bd2e22;
+  --color-coral-700: #98241a;
+
+  --color-slate-50: #f5f5f6;
+  --color-slate-100: #ededef;
+  --color-slate-200: #dfdfe3;
+  --color-slate-300: #c6c7cd;
+  --color-slate-400: #8f919b;
+  --color-slate-500: #646672;
+  --color-slate-600: #4c4e59;
+  --color-slate-700: #363842;
+  --color-slate-800: #25262e;
+  --color-slate-900: #1a1b21;
+  --color-slate-950: #101116;
 }
 
 html, body, #root { height: 100%; }
-body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; font-family: var(--font-sans); }
-button { cursor: pointer; }
+html.dark { color-scheme: dark; }
+body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
+:where(button, a, input[type="checkbox"]):focus-visible { outline: 3px solid var(--color-indigo-500); outline-offset: 2px; }
+h1, h2, h3 { text-wrap: balance; }
 .num { font-variant-numeric: tabular-nums; }
-.card { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900; }
-.field { @apply w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800; }
-.btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50; }
-.btn-sec { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700; }
-.label { @apply mb-1 block text-xs font-semibold text-slate-500 dark:text-slate-400; }
-.recharts-cartesian-axis-tick text { @apply fill-slate-500 dark:fill-slate-400; font-size: 11px; }
+
+.card { @apply rounded-2xl bg-white p-5 dark:bg-slate-900; box-shadow: 0 0 0 1px rgb(26 27 33 / 0.06), 0 1px 2px rgb(26 27 33 / 0.05); }
+.dark .card { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07); }
+/* 16 px en los campos: con menos, el iPhone hace zoom al tocarlos */
+.field { @apply min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base outline-none transition placeholder:text-slate-400 focus:border-indigo-600 focus:ring-3 focus:ring-indigo-600/15 dark:border-slate-700 dark:bg-slate-800 dark:focus:border-indigo-300 dark:focus:ring-indigo-300/20; }
+.btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 active:scale-[0.98] disabled:opacity-50; }
+.btn-sec { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 active:scale-[0.98] disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700; }
+.card > label { @apply block; }
+:is(h1, h2, h3, p, button) > svg { flex: none; }
+.label { @apply mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300; }
+.recharts-cartesian-axis-tick text { @apply fill-slate-500 dark:fill-slate-400; font-size: 12px; }
+
+/* Cabecera de la Mini-App: campo azul que llega a los bordes del celular y queda detrás de las pestañas */
+.cabecera { @apply rounded-3xl bg-indigo-600 px-5 pb-12 pt-5 text-white; }
+.caja-app .cabecera { @apply -mx-4 rounded-none; padding-top: max(1.25rem, calc(env(safe-area-inset-top) + 0.5rem)); }
+.dark .cabecera, .dark .campo-azul { background: #17357f; }
+.pestanas { @apply relative -mt-12 rounded-2xl bg-white p-1.5 dark:bg-slate-800; box-shadow: 0 6px 20px rgb(16 17 22 / 0.14); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

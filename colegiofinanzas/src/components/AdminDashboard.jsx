@@ -7,8 +7,8 @@ import AccessManager from "./AccessManager.jsx";
 import AuditTable from "./AuditTable.jsx";
 import ExcelConnector from "./ExcelConnector.jsx";
 
-const VERDE = "#059669", CORAL = "#f4574b";
-const PALETA = ["#6366f1", "#0ea5e9", "#f59e0b", "#14b8a6", "#ec4899"];
+const VERDE = "#169a5f", CORAL = "#e0564a";
+const PALETA = ["#2f62ec", "#f0a020", "#17a398", "#d9508f", "#8a8d99", "#7a4fc4"];
 const PESTANAS = [
   ["tablero", "Dashboard", LayoutDashboard],
   ["accesos", "Accesos a la Mini-App", Users],
@@ -19,7 +19,7 @@ const PESTANAS = [
 export default function AdminDashboard() {
   const { datos, cola, limpiarEjemplo, guardarConfig } = useFinance();
   const [pestana, setPestana] = useState("tablero");
-  if (!datos) return <p className="p-16 text-center text-sm text-slate-500">Cargando…</p>;
+  if (!datos) return <p className="p-16 text-center text-sm text-slate-500 dark:text-slate-400">Cargando…</p>;
 
   const cambiarPin = () => {
     const pin = window.prompt("Nuevo PIN de Dirección (4 dígitos):");
@@ -41,14 +41,14 @@ export default function AdminDashboard() {
         </Aviso>
       )}
 
-      <nav className="mb-5 flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900" aria-label="Secciones">
+      <nav className="mb-6 flex gap-5 overflow-x-auto border-b border-slate-200 dark:border-slate-800" aria-label="Secciones">
         {PESTANAS.map(([id, texto, Icono]) => (
-          <button key={id} onClick={() => setPestana(id)} className={`flex flex-none items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${pestana === id ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}>
+          <button key={id} onClick={() => setPestana(id)} className={`flex flex-none items-center min-h-12 gap-2 border-b-3 px-0.5 text-sm font-semibold outline-offset-[-3px]! transition ${pestana === id ? "border-indigo-600 text-indigo-700 dark:border-indigo-300 dark:text-indigo-300" : "border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"}`}>
             <Icono size={16} />{texto}
-            {id === "excel" && cola.pendientes > 0 && <span className="rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-amber-950">{cola.pendientes}</span>}
+            {id === "excel" && cola.pendientes > 0 && <span className="rounded-full bg-amber-400 px-1.5 text-xs font-bold text-amber-950">{cola.pendientes}</span>}
           </button>
         ))}
-        {!datos.pinPorDefecto && <button onClick={cambiarPin} className="ml-auto flex flex-none items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><KeyRound size={14} />Cambiar PIN</button>}
+        {!datos.pinPorDefecto && <button onClick={cambiarPin} className="ml-auto flex flex-none items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><KeyRound size={14} />Cambiar PIN</button>}
       </nav>
 
       {pestana === "tablero" && <Tablero />}
@@ -61,7 +61,7 @@ export default function AdminDashboard() {
 
 function Aviso({ icono: Icono, tono, texto, children }) {
   const clase = tono === "coral" ? "border-coral-400/40 bg-coral-50 text-coral-700 dark:bg-coral-500/10 dark:text-coral-400" : "border-amber-400/40 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300";
-  return <div className={`mb-3 flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-2.5 text-sm ${clase}`}><Icono size={17} className="flex-none" /><span className="min-w-0 flex-1">{texto}</span>{children}</div>;
+  return <div className={`mb-3 flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-2.5 text-sm ${clase}`}><Icono size={17} className="flex-none" /><span className="min-w-[13rem] flex-1">{texto}</span>{children}</div>;
 }
 
 // ---------------------------------------------------------------- Dashboard semanal y mensual
@@ -112,13 +112,13 @@ function Tablero() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{k.nombreMes} {k.anio} · semana del {k.rangoSemana}</p>
-          <h1 className="text-2xl font-bold tracking-tight">Resumen financiero</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{k.nombreMes} {k.anio} · semana del {k.rangoSemana}</p>
+          <h1 className="text-3xl font-bold tracking-tight">Resumen financiero</h1>
         </div>
-        <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
-          {FILTROS.map(([id, t]) => <button key={id} onClick={() => setFiltro(id)} className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${filtro === id ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-500"}`}>{t}</button>)}
+        <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-slate-200/70 sm:flex sm:w-auto p-1 dark:bg-slate-800">
+          {FILTROS.map(([id, t]) => <button key={id} onClick={() => setFiltro(id)} className={`min-h-10 rounded-lg px-3 text-xs font-semibold ${filtro === id ? "bg-white text-slate-900 shadow-sm dark:bg-slate-600 dark:text-white" : "text-slate-600 dark:text-slate-300"}`}>{t}</button>)}
         </div>
-        <label className="text-xs font-semibold text-slate-500">Fecha de referencia
+        <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Fecha de referencia
           <input type="date" value={ref} max={datos.hoy} onChange={(e) => e.target.value && setRef(e.target.value)} className="field mt-1 !py-1.5" /></label>
       </div>
 
@@ -129,11 +129,11 @@ function Tablero() {
           pie={meta > 0 ? (
             <div>
               <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, (k.mesIng / meta) * 100)}%` }} /></div>
-              <button onClick={editarMeta} className="mt-1.5 flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white">{Math.round((k.mesIng / meta) * 100)}% de la meta de {soles(meta, 0)}<Pencil size={11} /></button>
+              <button onClick={editarMeta} className="mt-1.5 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">{Math.round((k.mesIng / meta) * 100)}% de la meta de {soles(meta, 0)}<Pencil size={11} /></button>
             </div>
-          ) : <button onClick={editarMeta} className="text-xs font-semibold text-indigo-600">Definir meta mensual</button>} />
+          ) : <button onClick={editarMeta} className="text-xs font-semibold text-indigo-600 dark:text-indigo-300">Definir meta mensual</button>} />
         <Kpi titulo={`Gastos de ${k.nombreMes.toLowerCase()}`} valor={k.mesGas} icono={TrendingDown} color="coral"
-          pie={<p className="text-xs text-slate-500">Flujo neto del mes <b className={`num ml-1 text-sm ${neto >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{neto >= 0 ? "+" : ""}{soles(neto)}</b></p>} />
+          pie={<p className="text-xs text-slate-500 dark:text-slate-400">Flujo neto del mes <b className={`num ml-1 text-sm ${neto >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{neto >= 0 ? "+" : ""}{soles(neto)}</b></p>} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -166,28 +166,28 @@ function Tablero() {
         <Anillo titulo="Gastos por categoría" datos={k.gasCat} />
         <Anillo titulo="Medios de pago" datos={k.medios} />
       </div>
-      <p className="text-xs text-slate-500">Los tres anillos corresponden a: {FILTROS.find((f) => f[0] === filtro)[1].toLowerCase()} ({k.n} movimientos). Las tarjetas y los dos gráficos superiores siguen la fecha de referencia.</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">Los tres anillos corresponden a: {FILTROS.find((f) => f[0] === filtro)[1].toLowerCase()} ({k.n} movimientos). Las tarjetas y los dos gráficos superiores siguen la fecha de referencia.</p>
     </div>
   );
 }
 
-const Titulo = ({ t, s }) => <div className="mb-3"><h2 className="text-sm font-bold">{t}</h2><p className="text-xs text-slate-500">{s}</p></div>;
+const Titulo = ({ t, s }) => <div className="mb-3"><h2 className="text-lg font-bold tracking-tight">{t}</h2><p className="text-xs text-slate-500 dark:text-slate-400">{s}</p></div>;
 
 function Kpi({ titulo, valor, icono: Icono, color, pie }) {
   const tono = color === "emerald" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-coral-100 text-coral-700 dark:bg-coral-500/15 dark:text-coral-400";
   return (
     <div className="card flex flex-col gap-3">
-      <div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-500">{titulo}</span><span className={`grid h-8 w-8 place-items-center rounded-lg ${tono}`}><Icono size={16} /></span></div>
-      <b className="num text-2xl font-extrabold tracking-tight">{soles(valor)}</b>
+      <div className="flex items-center justify-between"><span className="text-sm font-semibold text-slate-600 dark:text-slate-300">{titulo}</span><span className={`grid h-9 w-9 place-items-center rounded-full ${tono}`}><Icono size={16} /></span></div>
+      <b className="num text-3xl font-bold tracking-tight">{soles(valor)}</b>
       <div className="mt-auto">{pie}</div>
     </div>
   );
 }
 
 function Variacion({ v, buenoSiSube = false }) {
-  if (v === null) return <p className="text-xs text-slate-500">Sin datos de la semana anterior</p>;
+  if (v === null) return <p className="text-xs text-slate-500 dark:text-slate-400">Sin datos de la semana anterior</p>;
   const sube = v >= 0, bueno = sube === buenoSiSube;
-  return <p className="text-xs text-slate-500"><b className={`num mr-1 ${bueno ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{sube ? "▲" : "▼"} {Math.abs(v).toFixed(1)}%</b>vs. semana anterior</p>;
+  return <p className="text-xs text-slate-500 dark:text-slate-400"><b className={`num mr-1 ${bueno ? "text-emerald-700 dark:text-emerald-400" : "text-coral-600 dark:text-coral-400"}`}>{sube ? "▲" : "▼"} {Math.abs(v).toFixed(1)}%</b>vs. semana anterior</p>;
 }
 
 function Detalle({ active, payload, campo }) {
@@ -206,8 +206,8 @@ function Anillo({ titulo, datos }) {
   const total = datos.reduce((a, d) => a + d.value, 0);
   return (
     <section className="card">
-      <h2 className="mb-2 text-sm font-bold">{titulo}</h2>
-      {total === 0 ? <p className="py-10 text-center text-sm text-slate-500">Sin movimientos en este periodo.</p> : (
+      <h2 className="mb-2 text-lg font-bold tracking-tight">{titulo}</h2>
+      {total === 0 ? <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">Sin movimientos en este periodo.</p> : (
         <>
           <div className="relative h-44">
             <ResponsiveContainer><PieChart>
@@ -216,13 +216,13 @@ function Anillo({ titulo, datos }) {
               </Pie>
               <Tooltip formatter={(v, n) => [soles(v), n]} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
             </PieChart></ResponsiveContainer>
-            <div className="pointer-events-none absolute inset-0 grid place-items-center text-center leading-tight"><div><b className="num block text-base font-extrabold">{solesCorto(total)}</b><span className="text-[11px] text-slate-500">total</span></div></div>
+            <div className="pointer-events-none absolute inset-0 grid place-items-center text-center leading-tight"><div><b className="num block text-lg font-bold">{solesCorto(total)}</b><span className="text-xs text-slate-500 dark:text-slate-400">total</span></div></div>
           </div>
           <ul className="mt-2 space-y-1.5 text-xs">
             {datos.map((d, i) => (
               <li key={d.name} className="flex items-center gap-2"><i className="h-2.5 w-2.5 flex-none rounded-sm" style={{ background: PALETA[i % PALETA.length] }} />
                 <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300">{d.name}</span>
-                <span className="num font-semibold">{soles(d.value, 0)}</span><span className="num w-9 text-right text-slate-500">{Math.round((d.value / total) * 100)}%</span></li>
+                <span className="num font-semibold">{soles(d.value, 0)}</span><span className="num w-9 text-right text-slate-500 dark:text-slate-400">{Math.round((d.value / total) * 100)}%</span></li>
             ))}
           </ul>
         </>

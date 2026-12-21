@@ -21,21 +21,21 @@ export default function IdentificarPagos({ refrescar = 0, alCambiar, compacto = 
 
   if (!pagos || pagos.length === 0) return null;
   return (
-    <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10">
-      <h2 className="flex items-center gap-2 text-sm font-bold text-amber-900 dark:text-amber-200"><HelpCircle size={17} />Pagos por identificar ({pagos.length})</h2>
-      <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-300">Entraron sin saber de quién son. Cuando lo sepas, toca «¿De quién es?» y elige al alumno: se anota en su casilla del grado.</p>
+    <section className="rounded-2xl bg-amber-100 p-4 dark:bg-amber-500/15">
+      <h2 className="flex items-center gap-2 text-base font-bold text-amber-950 dark:text-amber-200"><HelpCircle size={17} />Pagos por identificar ({pagos.length})</h2>
+      <p className="mt-0.5 text-xs text-amber-900 dark:text-amber-200">Entraron sin saber de quién son. Cuando lo sepas, toca «¿De quién es?» y elige al alumno: se anota en su casilla del grado.</p>
       {aviso && <p role="status" className="mt-2 flex items-center gap-2 rounded-xl bg-emerald-100 px-3 py-2 text-xs font-medium text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200"><Check size={14} />{aviso}</p>}
       <ul className="mt-3 space-y-2">
         {pagos.map((p) => (
-          <li key={p.id} className="rounded-xl border border-amber-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+          <li key={p.id} className="rounded-xl bg-white p-3.5 dark:bg-slate-900">
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1 leading-tight">
-                <b className="num block text-base text-emerald-700 dark:text-emerald-400">+{soles(p.monto)}</b>
-                <span className="text-xs text-slate-500">{fechaCorta(p.fecha)} · {p.metodoPago}{p.nOperacion ? ` · op. ${p.nOperacion}` : ""}{compacto ? "" : ` · ${p.registradoPor}`}</span>
+                <b className="num block text-xl text-emerald-700 dark:text-emerald-400">+{soles(p.monto)}</b>
+                <span className="text-xs text-slate-500 dark:text-slate-400">{fechaCorta(p.fecha)} · {p.metodoPago}{p.nOperacion ? ` · op. ${p.nOperacion}` : ""}{compacto ? "" : ` · ${p.registradoPor}`}</span>
                 {p.nota && <span className="mt-1 block text-xs text-slate-700 dark:text-slate-300">Pista: {p.nota}</span>}
               </div>
               {abierto !== p.id && (
-                <button type="button" onClick={() => { setAbierto(p.id); setAviso(""); }} className="flex flex-none items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-white hover:bg-amber-600">
+                <button type="button" onClick={() => { setAbierto(p.id); setAviso(""); }} className="flex flex-none items-center gap-1.5 min-h-11 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700">
                   <UserSearch size={14} />¿De quién es?
                 </button>
               )}
@@ -77,13 +77,13 @@ function Elegir({ pago, grados, cancelar, listo }) {
     setEnviando(false);
   };
 
-  if (grados === null) return <p className="mt-3 text-xs text-slate-500">Cargando alumnos…</p>;
+  if (grados === null) return <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Cargando alumnos…</p>;
   if (grados.length === 0) return <p className="mt-3 rounded-xl bg-amber-100 px-3 py-2 text-xs text-amber-800">Aún no se leyó la lista de alumnos del libro. Dirección debe pulsar «Actualizar ahora».</p>;
   return (
     <div className="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
       {alumno ? (
-        <button type="button" onClick={() => { setAlumno(""); setMeses([]); }} className="flex w-full items-center justify-between rounded-xl border border-emerald-600 bg-emerald-50 px-3 py-2.5 text-left text-sm font-semibold text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
-          <span>{alumno} <span className="font-normal">· {grado.trim()}</span>{a?.pension ? <span className="ml-1 font-normal text-emerald-700 dark:text-emerald-300">· pensión {soles(a.pension)}</span> : null}</span><span className="text-xs font-normal">Cambiar</span>
+        <button type="button" onClick={() => { setAlumno(""); setMeses([]); }} className="flex w-full items-center justify-between gap-3 rounded-xl bg-emerald-50 px-3.5 py-3 ring-1 ring-emerald-600 text-left text-sm font-semibold text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+          <span>{alumno} <span className="font-normal">· {grado.trim()}</span>{a?.pension ? <span className="ml-1 font-normal text-emerald-700 dark:text-emerald-300">· pensión {soles(a.pension)}</span> : null}</span><span className="text-xs font-semibold underline underline-offset-2">Cambiar</span>
         </button>
       ) : (
         <>
@@ -95,21 +95,21 @@ function Elegir({ pago, grados, cancelar, listo }) {
           {(g || q.length >= 2) && (
             <ul className="max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
               {lista.map((x) => (
-                <li key={x.hoja + x.nombre}><button type="button" onClick={() => { setGrado(x.hoja); setAlumno(x.nombre); setMeses([]); }} className="flex w-full justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <span>{x.nombre}{!g && <span className="ml-1 text-xs text-slate-500">· {x.hoja.trim()}</span>}</span>{x.pension ? <span className="text-xs text-slate-500">{soles(x.pension, 0)}</span> : null}</button></li>
+                <li key={x.hoja + x.nombre}><button type="button" onClick={() => { setGrado(x.hoja); setAlumno(x.nombre); setMeses([]); }} className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <span>{x.nombre}{!g && <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">· {x.hoja.trim()}</span>}</span>{x.pension ? <span className="text-xs text-slate-500 dark:text-slate-400">{soles(x.pension, 0)}</span> : null}</button></li>
               ))}
-              {lista.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No encontré alumnos con ese nombre.</li>}
+              {lista.length === 0 && <li className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">No encontré alumnos con ese nombre.</li>}
             </ul>
           )}
         </>
       )}
       {alumno && (
         <div>
-          <span className="label">Mes que pagó <span className="font-normal text-slate-400">· puedes elegir varios</span></span>
-          <div className="grid grid-cols-4 gap-1.5">
+          <span className="label">Mes que pagó <span className="font-normal text-slate-500 dark:text-slate-400">· puedes elegir varios</span></span>
+          <div className="grid grid-cols-4 gap-2">
             {MESES_PAGO.map((m) => (
               <button type="button" key={m} onClick={() => alternar(m)} aria-pressed={meses.includes(m)}
-                className={`rounded-xl border px-1 py-2.5 text-xs font-medium transition active:scale-95 ${meses.includes(m) ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>{corto(m)}</button>
+                className={`min-h-11 rounded-xl border px-1 py-2 text-xs font-semibold transition active:scale-95 ${meses.includes(m) ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"}`}>{corto(m)}</button>
             ))}
           </div>
           {esperado > 0 && Math.abs(esperado - pago.monto) > 0.009 && (
@@ -120,7 +120,7 @@ function Elegir({ pago, grados, cancelar, listo }) {
       {error && <p className="rounded-xl bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400">{error}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={cancelar} className="btn-sec flex-1 justify-center">Cancelar</button>
-        <button type="button" disabled={enviando} onClick={guardar} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50">
+        <button type="button" disabled={enviando} onClick={guardar} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
           <Check size={16} />{enviando ? "Guardando…" : "Guardar"}
         </button>
       </div>

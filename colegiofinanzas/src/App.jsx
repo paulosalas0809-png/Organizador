@@ -94,7 +94,7 @@ export default function App() {
 
   let contenido;
   if (soloCaja) contenido = <MiniAppCaja />;
-  else if (!admin.listo) contenido = <p className="p-16 text-center text-sm text-slate-500">Cargando…</p>;
+  else if (!admin.listo) contenido = <p className="p-16 text-center text-sm text-slate-500 dark:text-slate-400">Cargando…</p>;
   else if (!admin.autenticado) contenido = <PinDireccion />;
   else contenido = (
     <>
@@ -125,24 +125,24 @@ export default function App() {
 function BarraSuperior({ vista, cambiar, oscuro, setOscuro }) {
   const { salirAdmin, datos } = useFinance();
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-      <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
+    <header className="sticky top-0 z-30 campo-azul bg-indigo-600 text-white">
+      <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-600 text-white"><GraduationCap size={20} /></span>
+          <GraduationCap size={28} strokeWidth={1.75} className="flex-none" />
           <div className="leading-tight">
-            <b className="block text-sm font-bold tracking-tight">ColegioFinanzas OS</b>
-            <span className="hidden text-xs text-slate-500 sm:block">{datos?.config.colegio || "Panel de Dirección"}</span>
+            <b className="block text-base font-bold tracking-tight">ColegioFinanzas OS</b>
+            <span className="hidden text-xs text-indigo-100 sm:block">{datos?.config.colegio || "Panel de Dirección"}</span>
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+        <div className="ml-auto flex items-center gap-1 rounded-xl bg-white/15 p-1">
           {[["admin", "Vista Directiva", LayoutDashboard], ["caja", "Vista Mini-App", Smartphone]].map(([v, texto, Icono]) => (
-            <button key={v} onClick={() => cambiar(v)} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${vista === v ? "bg-white text-slate-900 shadow-sm dark:bg-slate-600 dark:text-white" : "text-slate-500"}`}>
+            <button key={v} onClick={() => cambiar(v)} className={`flex items-center gap-1.5 min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${vista === v ? "bg-white text-indigo-700" : "text-white hover:bg-white/10"}`}>
               <Icono size={15} /><span className="hidden sm:inline">{texto}</span>
             </button>
           ))}
         </div>
-        <button onClick={() => setOscuro(!oscuro)} title="Cambiar tema" className="grid h-9 w-9 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{oscuro ? <Sun size={17} /> : <Moon size={17} />}</button>
-        <button onClick={salirAdmin} title="Cerrar sesión de Dirección" className="grid h-9 w-9 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><LogOut size={17} /></button>
+        <button onClick={() => setOscuro(!oscuro)} title="Cambiar tema" className="grid h-10 w-10 flex-none place-items-center rounded-full text-white hover:bg-white/15">{oscuro ? <Sun size={17} /> : <Moon size={17} />}</button>
+        <button onClick={salirAdmin} title="Cerrar sesión de Dirección" className="grid h-10 w-10 flex-none place-items-center rounded-full text-white hover:bg-white/15"><LogOut size={17} /></button>
       </div>
     </header>
   );
@@ -160,11 +160,11 @@ function PinDireccion() {
     setCargando(false);
   };
   return (
-    <div className="grid min-h-screen place-items-center bg-slate-950 p-4">
-      <form onSubmit={enviar} className="w-full max-w-sm rounded-3xl bg-white p-8 text-center shadow-2xl dark:bg-slate-900">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-600 text-white"><Lock size={24} /></span>
-        <h1 className="mt-4 text-xl font-bold tracking-tight">ColegioFinanzas OS</h1>
-        <p className="mt-1 text-sm text-slate-500">Panel de Dirección · ingresa tu PIN maestro</p>
+    <div className="grid min-h-screen campo-azul place-items-center bg-indigo-600 p-4">
+      <form onSubmit={enviar} className="w-full max-w-sm rounded-3xl bg-white p-8 text-center shadow-xl dark:bg-slate-900">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-200"><Lock size={24} /></span>
+        <h1 className="mt-4 text-2xl font-bold tracking-tight">ColegioFinanzas OS</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Panel de Dirección · ingresa tu PIN maestro</p>
         <input autoFocus type="password" inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
           aria-label="PIN de Dirección" placeholder="••••" className="field mt-6 text-center text-2xl tracking-[0.6em]" />
         {error && <p className="mt-3 rounded-lg bg-coral-50 px-3 py-2 text-sm text-coral-700 dark:bg-coral-500/10 dark:text-coral-400">{error}</p>}
