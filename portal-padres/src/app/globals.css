@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+
+/* Dos mundos: el portal de familias (pizarra verde y tiza) y el panel del colegio (azul tinta, más denso). */
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-pizarra: #1d4a3c;
+  --color-pizarra-osc: #143629;
+  --color-pizarra-cla: #e4efe8;
+  --color-tiza: #f7d04f;
+  --color-hoja: #f3f7f3;
+  --color-tinta: #1b2740;
+  --color-tinta-cla: #e6ebf5;
+  --color-azul: #1f4fa8;
+  --color-mesa: #f2f4f8;
+  --color-texto: #1a211e;
+  --color-suave: #55615b;
+  --color-linea: #d5ddd8;
+  --color-bien: #17663c;
+  --color-bien-f: #dcf1e3;
+  --color-medio: #7a4b00;
+  --color-medio-f: #fdeec4;
+  --color-mal: #a32018;
+  --color-mal-f: #fce3e0;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-hoja text-texto font-sans text-base antialiased; }
+  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { outline: 3px solid var(--color-tiza); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-texto); }
+  button:not(:disabled), summary { cursor: pointer; }
+}
+
+@layer components {
+  .campo { @apply w-full min-w-0 rounded-lg border border-[#8a9690] bg-white px-3 py-2.5 text-base text-texto placeholder:text-suave; }
+  .etiqueta { @apply mb-1 block text-sm font-semibold; }
+  .ayuda { @apply mt-1 text-sm text-suave; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-base font-semibold transition-colors disabled:opacity-60; }
+  .btn-verde { @apply bg-pizarra text-white hover:bg-pizarra-osc; }
+  .btn-azul { @apply bg-azul text-white hover:bg-tinta; }
+  .btn-borde { @apply border border-[#8a9690] bg-white text-texto hover:bg-mesa; }
+  .btn-mal { @apply border border-mal bg-white text-mal hover:bg-mal-f; }
+  .caja { @apply rounded-xl border border-linea bg-white; }
+  .tabla { @apply w-full text-left text-[15px]; }
+  .tabla th { @apply border-b border-linea px-3 py-2 text-sm font-semibold text-suave; }
+  .tabla td { @apply border-b border-linea px-3 py-2.5 align-top; }
+  .tabla tr:last-child td { @apply border-b-0; }
+}
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media print { .no-imprimir { display: none !important; } body { background: white; } }
